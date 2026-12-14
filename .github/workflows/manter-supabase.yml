@@ -1,10 +1,15 @@
 name: Manter banco de pedidos ativo
 
-# O Supabase gratuito pausa o projeto depois de 7 dias sem uso.
-# Este "toque" a cada 2 dias (dias ímpares do mês) mantém o banco acordado. Não lê nem grava nenhum pedido.
+# O Supabase gratuito pausa o projeto com pouca atividade no banco em
+# 7 dias; a referência da Supabase é algumas requisições por dia.
+# Histórico: com 1 consulta a cada 2 dias o projeto pausou mesmo assim
+# (entre 10 e 12/12/2026). Agora são 5 consultas a cada 6 horas
+# (20/dia), lendo a linha pública "site" da tabela ajustes.
+# Não lê nem grava nenhum pedido. O ping NÃO despausa um projeto já
+# pausado: nesse caso restaure em supabase.com/dashboard.
 on:
   schedule:
-    - cron: "17 12 */2 * *"
+    - cron: "37 */6 * * *"   # a cada 6 horas (UTC), fora do minuto cheio
   workflow_dispatch:
 
 permissions:
@@ -13,33 +18,39 @@ permissions:
 jobs:
   tocar:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: assets/supabase-config.js
           sparse-checkout-cone-mode: false
 
-      - name: Consultar o banco
+      - name: Consultar o banco (5 consultas)
         run: |
           URL=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' assets/supabase-config.js | head -1)
           CHAVE=$(grep -oE 'sb_publishable_[A-Za-z0-9_-]+' assets/supabase-config.js | head -1)
           echo "Endereço: $URL"
           if getent hosts "$(echo "$URL" | sed 's#https://##')" >/dev/null; then DNS=ok; else DNS=sem-dns; fi
           echo "DNS: $DNS"
-          # Até 3 tentativas (rede do GitHub oscila); a consulta passa pelo PostgREST até o Postgres, o que conta como atividade
-          codigo=000
-          for t in 1 2 3; do
-            codigo=$(curl -s -o /tmp/resp.txt -w "%{http_code}" --max-time 30 "$URL/rest/v1/ajustes?select=chave&limit=1" -H "apikey: $CHAVE" || true)
-            echo "Tentativa $t: Supabase respondeu $codigo"
-            case "$codigo" in 2*) break ;; esac
-            [ "$t" -lt 3 ] && sleep 20
+          for i in 1 2 3 4 5; do
+            codigo=000
+            for t in 1 2 3; do
+              codigo=$(curl -s -o /tmp/resp.txt -w "%{http_code}" --max-time 30 "$URL/rest/v1/ajustes?select=chave&chave=eq.site&limit=1" -H "apikey: $CHAVE" || true)
+              case "$codigo" in 2*) break ;; esac
+              [ "$t" -lt 3 ] && sleep 10
+            done
+            echo "Consulta $i/5: Supabase respondeu $codigo"
+            case "$codigo" in
+              2*) ;;
+              000|5*)
+                head -c 300 /tmp/resp.txt 2>/dev/null || true; echo
+                echo "::error::O Supabase não respondeu (código $codigo, DNS $DNS). Abra supabase.com/dashboard e restaure o projeto."
+                exit 1 ;;
+              *)
+                head -c 300 /tmp/resp.txt 2>/dev/null || true; echo
+                echo "::error::O Supabase respondeu $codigo: confira a chave em assets/supabase-config.js e se a tabela ajustes existe e é legível (docs/supabase.sql)."
+                exit 1 ;;
+            esac
+            [ "$i" -lt 5 ] && sleep 15
           done
-          head -c 300 /tmp/resp.txt 2>/dev/null || true; echo
-          # 000 = não conectou (pausado/sem DNS); 5xx = fora do ar; 401/403/404 = chave/tabela errada (o toque não chegou ao banco).
-          case "$codigo" in
-            2*) ;;
-            000|5*) echo "::error::O Supabase não respondeu (código $codigo, DNS $DNS). Abra supabase.com/dashboard e restaure o projeto."; exit 1 ;;
-            *) echo "::error::O Supabase respondeu $codigo: confira a chave em assets/supabase-config.js e se a tabela ajustes existe e é legível (docs/supabase.sql)."; exit 1 ;;
-          esac
-          echo "::notice::Supabase ativo (código $codigo)."
+          echo "::notice::Supabase ativo: 5 consultas OK."
