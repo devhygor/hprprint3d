@@ -589,3 +589,80 @@ begin
   alter publication supabase_realtime add table public.impressoras;
 exception when duplicate_object then null;
 end $$;
+
+-- 12) Prazo de produção na loja: quantos dias úteis até o carrinho ficar pronto, contando a fila de hoje.
+--     O visitante manda só as peças e recebe só os dias. Horas e fila aparecem apenas para a equipe.
+--     Liga quando a oficina preenche "Horas de impressão por dia" em Frete e caixas (ajuste "site", chave "producao").
+create or replace function public.numero_positivo(t text)
+returns numeric
+language sql immutable
+set search_path = ''
+as $$
+  select case when replace(t, ',', '.') ~ '^\s*[0-9]{1,7}(\.[0-9]{1,10})?\s*$' then replace(t, ',', '.')::numeric else 0 end;
+$$;
+
+create or replace function public.prazo_producao(itens jsonb)
+returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  cfg        jsonb;
+  horas_dia  numeric;
+  folga      integer;
+  media      numeric;  -- tempo de uma peça sem tempo cadastrado que já está na fila: a média do catálogo
+  fila       numeric;
+  carrinho   numeric;
+  sem_tempo  boolean;
+  equipe     boolean := public.eh_equipe();
+begin
+  if jsonb_typeof(prazo_producao.itens) is distinct from 'array' or jsonb_array_length(prazo_producao.itens) > 30 then
+    return jsonb_build_object('dias', null);
+  end if;
+  select a.valor -> 'producao' into cfg from public.ajustes a where a.chave = 'site';
+  horas_dia := least(24, public.numero_positivo(cfg ->> 'horasDia'));
+  folga := least(60, floor(public.numero_positivo(cfg ->> 'folgaDias')))::integer;
+  if horas_dia <= 0 and not equipe then return jsonb_build_object('dias', null); end if;
+
+  with tempos as (
+    select p.id, p.ativo, (public.numero_positivo(p.interno ->> 'horas') + public.numero_positivo(p.interno ->> 'minutos') / 60)
+           / greatest(1, public.numero_positivo(p.interno ->> 'pecasPorImpressao')) as h
+    from public.pecas p
+  ), medio as (
+    select coalesce(avg(t.h), 3) as h from tempos t where t.h > 0
+  ), faltam as (
+    -- Pedidos aprovados: o que ainda não foi feito de cada item
+    select i ->> 'id' as id, greatest(0, public.numero_positivo(i ->> 'qtd') - public.numero_positivo(i ->> 'feito')) as n,
+           jsonb_typeof(i -> 'medida') = 'object' as medida
+    from public.pedidos o
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(o.itens) = 'array' then o.itens else '[]'::jsonb end) i
+    where o.status in ('aprovado', 'imprimindo')
+    union all
+    -- Pedido antigo ou registrado à mão, sem a lista de itens
+    select o.peca_id, o.quantidade, false
+    from public.pedidos o
+    where o.status in ('aprovado', 'imprimindo') and o.itens = '[]'::jsonb
+  )
+  select m.h, coalesce((select sum(f.n * case when t.h > 0 and not coalesce(f.medida, false) then t.h else m.h end)
+                        from faltam f left join tempos t on t.id = f.id), 0)
+    into media, fila
+  from medio m;
+
+  -- Carrinho: sem tempo cadastrado (ou peça fora da vitrine) não dá para prometer prazo
+  select coalesce(sum(least(99, greatest(1, public.numero_positivo(i ->> 'qtd'))) * x.h), 0), coalesce(bool_or(x.h is null), false)
+    into carrinho, sem_tempo
+  from jsonb_array_elements(prazo_producao.itens) i
+  left join lateral (
+    select nullif((public.numero_positivo(p.interno ->> 'horas') + public.numero_positivo(p.interno ->> 'minutos') / 60)
+           / greatest(1, public.numero_positivo(p.interno ->> 'pecasPorImpressao')), 0) as h
+    from public.pecas p where p.id = i ->> 'id' and p.ativo
+  ) x on true;
+
+  return jsonb_build_object('dias', case when sem_tempo or horas_dia <= 0 then null
+      else greatest(1, ceil((fila + carrinho) / horas_dia)::integer + folga) end)
+    || case when equipe then jsonb_build_object('horas_fila', round(fila, 1), 'media', round(media, 1)) else '{}'::jsonb end;
+end;
+$$;
+revoke all on function public.prazo_producao(jsonb) from public;
+grant execute on function public.prazo_producao(jsonb) to anon, authenticated;
