@@ -381,3 +381,132 @@ begin
   alter publication supabase_realtime add table public.pedidos;
 exception when duplicate_object then null;
 end $$;
+
+-- 10) Impressora (Bambu Lab A1): fila de impressão e situação da impressora.
+--     A oficina coloca na fila e libera; o programa impressora/agente.py, no computador perto da A1, imprime.
+--     O programa entra com um usuário só dele, que enxerga a fila e mais nada (nem pedidos, nem clientes).
+create table if not exists public.impressora_agentes (
+  email text primary key
+);
+alter table public.impressora_agentes enable row level security;
+-- Sem políticas: ninguém lê ou altera essa lista pelo site.
+insert into public.impressora_agentes (email) values ('impressora@hprprint3d.hygor.com.br') on conflict do nothing;
+
+create or replace function public.eh_agente_impressora()
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from auth.users u join public.impressora_agentes a on lower(a.email) = lower(u.email)
+    where u.id = auth.uid() and u.email_confirmed_at is not null
+  );
+$$;
+revoke all on function public.eh_agente_impressora() from public, anon;
+grant execute on function public.eh_agente_impressora() to authenticated;
+
+create table if not exists public.impressoes (
+  id            uuid primary key default gen_random_uuid(),
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  -- nova (falta fatiar) > fatiando > pronta, e daí depende do modo escolhido na oficina:
+  --   com o Bambu Handy: abrir (o programa abre no Bambu Studio e volta para pronta) > concluida
+  --   direto pelo site:  liberada (alguém confirmou a mesa vazia) > enviando > imprimindo > concluida
+  status        text not null default 'nova'
+                check (status in ('nova','fatiando','pronta','abrir','liberada','enviando','imprimindo','cancelando','concluida','falhou','cancelada')),
+  nome          text not null check (char_length(nome) between 1 and 160),
+  pedido_id     text references public.pedidos(id) on delete set null,
+  item          integer,                          -- posição do item dentro do pedido
+  peca_id       text,
+  peca_nome     text,
+  cor           text,
+  quantidade    integer not null default 1 check (quantidade between 1 and 999), -- peças que saem nesta impressão
+  arquivo       text not null,                    -- arquivo enviado (armazenamento "impressao")
+  fatiado       text,                             -- arquivo pronto para a A1 (o mesmo, se já veio fatiado)
+  info          jsonb not null default '{}'::jsonb, -- mesas, tempo, gramas e filamentos
+  mesa          integer not null default 1 check (mesa between 1 and 99),
+  mapa          jsonb not null default '{}'::jsonb, -- filamento do arquivo -> lugar na impressora
+  progresso     integer not null default 0 check (progresso between 0 and 100),
+  restante_min  integer,
+  mensagem      text,
+  liberada_em   timestamptz,
+  terminada_em  timestamptz,
+  resolvida     boolean not null default false    -- a equipe já conferiu o resultado
+);
+create index if not exists impressoes_status_idx on public.impressoes (status, criado_em);
+alter table public.impressoes enable row level security;
+
+-- A hora da liberação é a do banco: o programa não imprime liberação antiga, porque a mesa pode ter mudado
+create or replace function public.impressoes_carimbo()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.atualizado_em := now();
+  if new.status = 'liberada' and (tg_op = 'INSERT' or old.status is distinct from 'liberada') then new.liberada_em := now(); end if;
+  if new.status in ('concluida','falhou','cancelada') and (tg_op = 'INSERT' or old.status is distinct from new.status) then new.terminada_em := now(); end if;
+  return new;
+end;
+$$;
+drop trigger if exists impressoes_carimbo on public.impressoes;
+create trigger impressoes_carimbo before insert or update on public.impressoes for each row execute function public.impressoes_carimbo();
+
+drop policy if exists "equipe gerencia impressoes" on public.impressoes;
+drop policy if exists "agente le impressoes" on public.impressoes;
+drop policy if exists "agente atualiza impressoes" on public.impressoes;
+create policy "equipe gerencia impressoes" on public.impressoes for all to authenticated
+  using (public.eh_equipe()) with check (public.eh_equipe());
+create policy "agente le impressoes" on public.impressoes for select to authenticated using (public.eh_agente_impressora());
+-- O programa acompanha a impressão, mas nunca libera uma: isso só a equipe faz
+create policy "agente atualiza impressoes" on public.impressoes for update to authenticated
+  using (public.eh_agente_impressora()) with check (public.eh_agente_impressora() and status not in ('abrir','liberada','cancelando'));
+revoke all on public.impressoes from anon;
+grant select, insert, update, delete on public.impressoes to authenticated;
+
+-- Situação da impressora, atualizada pelo programa a cada poucos segundos
+create table if not exists public.impressoras (
+  id       text primary key,
+  situacao jsonb not null default '{}'::jsonb,
+  visto_em timestamptz not null default now()
+);
+alter table public.impressoras enable row level security;
+create or replace function public.impressoras_carimbo()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$ begin new.visto_em := now(); return new; end; $$;
+drop trigger if exists impressoras_carimbo on public.impressoras;
+create trigger impressoras_carimbo before insert or update on public.impressoras for each row execute function public.impressoras_carimbo();
+drop policy if exists "equipe ve impressora" on public.impressoras;
+drop policy if exists "agente atualiza impressora" on public.impressoras;
+create policy "equipe ve impressora" on public.impressoras for select to authenticated using (public.eh_equipe());
+create policy "agente atualiza impressora" on public.impressoras for all to authenticated
+  using (public.eh_agente_impressora()) with check (public.eh_agente_impressora());
+revoke all on public.impressoras from anon;
+grant select, insert, update on public.impressoras to authenticated;
+
+-- Arquivos de impressão (privados). 50 MB é o limite do plano gratuito.
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('impressao', 'impressao', false, 52428800)
+on conflict (id) do update set public = false, file_size_limit = 52428800;
+drop policy if exists "equipe gerencia arquivos de impressao" on storage.objects;
+drop policy if exists "agente baixa arquivos de impressao" on storage.objects;
+drop policy if exists "agente guarda fatiado" on storage.objects;
+create policy "equipe gerencia arquivos de impressao" on storage.objects for all to authenticated
+  using (bucket_id = 'impressao' and public.eh_equipe()) with check (bucket_id = 'impressao' and public.eh_equipe());
+create policy "agente baixa arquivos de impressao" on storage.objects for select to authenticated
+  using (bucket_id = 'impressao' and public.eh_agente_impressora());
+create policy "agente guarda fatiado" on storage.objects for insert to authenticated
+  with check (bucket_id = 'impressao' and (storage.foldername(name))[1] = 'fatiado' and public.eh_agente_impressora());
+
+do $$
+begin
+  alter publication supabase_realtime add table public.impressoes;
+exception when duplicate_object then null;
+end $$;
+do $$
+begin
+  alter publication supabase_realtime add table public.impressoras;
+exception when duplicate_object then null;
+end $$;

@@ -125,7 +125,7 @@
 
   // ---------- Navegação ----------
   function mostrar(aba) {
-    ["carregando", "conectar", "hoje", "pedidos", "pedido", "pecas", "editor", "canais", "frete", "financeiro", "acessos", "custos", "loja"].forEach((t) => ($("#tela-" + t).hidden = t !== aba));
+    ["carregando", "conectar", "hoje", "pedidos", "pedido", "pecas", "editor", "impressora", "canais", "frete", "financeiro", "acessos", "custos", "loja"].forEach((t) => ($("#tela-" + t).hidden = t !== aba));
     const abaMenu = { pedido: "pedidos", editor: "pecas" }[aba] || aba;
     $$(".aba[data-aba]").forEach((b) => (b.dataset.aba === abaMenu ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
     $("#abrir-mais").classList.toggle("tem-atual", !!$("#abas-mais [aria-current]"));

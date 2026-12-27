@@ -195,3 +195,51 @@ body { min-height: 100dvh; display: grid; grid-template-columns: 232px minmax(0,
 /* Cores claras ou escuras demais precisam de contorno para aparecer no fundo */
 .chip-cor .bolinha { border-color: var(--contorno-cor); }
 .botao-google { border: 1px solid var(--linha); }
+
+/* ---------- Impressora ---------- */
+#tela-impressora:not([hidden]) { display: flex; flex-direction: column; gap: 20px; }
+#tela-impressora .secao-cabeca, #tela-impressora p, #tela-impressora h2 { margin: 0; }
+#tela-impressora .painel { display: flex; flex-direction: column; gap: 14px; }
+.titulo-com-acao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.imp-modo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.imp-modo legend { padding: 0 0 8px; font-weight: 600; }
+.imp-modo label { display: flex; gap: 12px; padding: 14px 16px; background: var(--color-paper-2); border: 1px solid var(--borda-campo); border-radius: 14px; cursor: pointer; }
+.imp-modo label:has(:checked) { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.imp-modo label:has(:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.imp-modo input, #tela-impressora .marcar input { width: 20px; height: 20px; flex: none; margin: 2px 0 0; accent-color: var(--color-accent); }
+.imp-modo b { display: block; }
+.imp-lugares, .imp-cores { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; color: var(--color-ink-2); }
+.imp-lugares li, .imp-cores > span { display: inline-flex; align-items: center; }
+.imp-cor { display: inline-block; width: 16px; height: 16px; margin-right: 8px; flex: none; border-radius: 50%; background: var(--cor); border: 1px solid var(--contorno-cor); vertical-align: -3px; }
+.imp-lista { list-style: none; margin: 0; padding: 0; }
+.imp-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; padding: 16px 0; border-top: 1px solid var(--color-rule); }
+.imp-lista .imp-item:first-child { border-top: 0; padding-top: 4px; }
+.imp-nome { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.imp-nome > span { color: var(--color-ink-2); font-size: .94rem; }
+.imp-nome > .imp-erro { color: var(--color-error); }
+.imp-status { font-weight: 600; text-align: right; }
+.imp-item[data-status="falhou"] .imp-status { color: var(--color-error); }
+.imp-item[data-status="concluida"] .imp-status { color: var(--color-ok); }
+.imp-acoes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.imp-acoes .botao { min-height: 44px; }
+.imp-acoes:empty { display: none; }
+.imp-antigas summary, #imp-guia summary { min-height: 44px; display: flex; align-items: center; color: var(--color-link); font-weight: 600; cursor: pointer; }
+.imp-campos { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; }
+.imp-campos .campo, .imp-campos select { min-width: 0; max-width: 100%; }
+#tela-impressora .marcar { display: flex; gap: 12px; min-height: 44px; align-items: flex-start; cursor: pointer; }
+#tela-impressora [hidden] { display: none; }
+#imp-enviar { align-self: start; }
+#imp-guia ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }
+#imp-guia:not([open]) { gap: 0; }
+#imp-guia h3 { margin: 18px 0 8px; }
+.imp-dialogo { width: min(520px, calc(100vw - 32px)); padding: 22px; border: 1px solid var(--color-rule); border-radius: 16px; background: var(--color-paper-2); color: var(--color-ink); }
+.imp-dialogo::backdrop { background: rgba(14, 8, 29, .6); }
+.imp-dialogo form, #imp-filamentos { display: flex; flex-direction: column; gap: 14px; }
+.imp-dialogo h2 { font-size: 1.3rem; overflow-wrap: anywhere; }
+.imp-dialogo .acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+@media (max-width: 700px) {
+  .imp-modo, .imp-campos { grid-template-columns: minmax(0, 1fr); }
+  .imp-item { grid-template-columns: minmax(0, 1fr); }
+  .imp-status { text-align: left; }
+  .imp-acoes .botao, #imp-enviar, .imp-dialogo .acoes .botao { width: 100%; }
+}
