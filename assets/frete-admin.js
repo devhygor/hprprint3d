@@ -34,7 +34,7 @@
     li.className = "cx-linha";
     li.innerHTML = `<label class="campo cx-nome">Nome<input data-cx="nome" maxlength="30" autocomplete="off" placeholder="ex.: Média" value="${esc(c.nome || "")}"></label>
       <button type="button" class="botao botao-contorno botao-pequeno cx-tirar">Remover</button>` +
-      MEDIDAS.map(([k, nome]) => `<label class="campo">${nome}<input data-cx="${k}" type="number" min="1" max="100" step="0.5" inputmode="decimal" value="${esc(c[k] ?? "")}"></label>`).join("");
+      MEDIDAS.map(([k, nome]) => `<label class="campo">${nome}<input data-cx="${k}" type="number" min="1" max="99" step="0.5" inputmode="decimal" value="${esc(c[k] ?? "")}"></label>`).join("");
     $("#lf-caixas").append(li);
     return li;
   }
@@ -112,8 +112,8 @@
     if (frete.real && frete.cepOrigem.length !== 8) { avisar("Para o Melhor Envio, preencha o CEP de onde vocês enviam.", true); $("#lf-cep").focus(); return; }
     const incompleta = lerCaixas().findIndex((c) => (c.nome || MEDIDAS.some(([k]) => c[k] !== "")) && !F.medidasCaixa(c));
     if (incompleta >= 0) {
-      avisar("Preencha as três medidas de cada caixa ou remova a linha.", true, 6000);
-      [...$("#lf-caixas").children[incompleta].querySelectorAll('input[type="number"]')].find((i) => !(Number(i.value) > 0))?.focus();
+      avisar("Cada caixa precisa das três medidas, de até 99 cm. Corrija ou remova a linha.", true, 6000);
+      [...$("#lf-caixas").children[incompleta].querySelectorAll('input[type="number"]')].find((i) => !(Number(i.value) > 0 && Number(i.value) <= 99))?.focus();
       return;
     }
     estado.site = { ...estado.site, frete };

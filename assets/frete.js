@@ -90,12 +90,13 @@
   // Peça sem medidas entra como o "pacote padrão". Peso = peças + folga de peso.
   const MAX_VOLUMES = 100; // acima disso, peças iguais são juntadas em pilhas para a conta não pesar
   const PAREDE = 1;        // a caixa é cadastrada por dentro; os Correios medem por fora
+  const LADO_MAX = 100;    // maior lado aceito, medido por fora
   const crescente = (a, b) => a - b;
 
   function lerLinha(cfg, peca, quantidade) {
     const c = peca?.caracteristicas || {};
     const p = cfg.pacote;
-    const qtd = Math.max(1, Math.min(999, Math.round(num(quantidade)) || 1));
+    const qtd = Math.max(1, Math.min(10000, Math.round(num(quantidade)) || 1));
     const temMedidas = num(c.largura) > 0 && num(c.altura) > 0;
     const medidas = temMedidas
       ? [num(c.largura), num(c.altura), num(c.profundidade) > 0 ? num(c.profundidade) : num(c.largura)]
@@ -116,13 +117,18 @@
     const lista = [];
     for (const l of linhas) {
       const [a, b, c] = l.temMedidas ? l.medidas.map((m) => m + Math.min(2, m)) : l.medidas;
-      for (let falta = l.copias; falta > 0; falta -= porPilha) lista.push([a * Math.min(porPilha, falta), b, c]);
+      for (let falta = l.copias; falta > 0; falta -= porPilha) lista.push([a * Math.min(porPilha, falta), b, c].sort(crescente));
     }
-    return lista.sort((x, y) => y[0] * y[1] * y[2] - x[0] * x[1] * x[2]);
+    return lista;
   }
 
-  // Cabe tudo? Coloca do maior para o menor, sempre no canto livre mais baixo.
-  function cabe(itens, dentro) {
+  // Cabe tudo? Tenta colocar as peças em três ordens: por volume, pelo lado maior e pela base.
+  // Não testa todas as combinações, então um encaixe muito justo pode ficar de fora (e a caixa sai maior, nunca menor).
+  const ORDENS = [(m) => m[0] * m[1] * m[2], (m) => m[2], (m) => m[1] * m[2]];
+  const cabe = (itens, dentro) => ORDENS.some((peso) => encaixa([...itens].sort((x, y) => peso(y) - peso(x)), dentro));
+
+  // Coloca cada peça, na ordem recebida, no canto livre mais baixo
+  function encaixa(itens, dentro) {
     const E = 1e-6;
     const vol = (m) => m[0] * m[1] * m[2];
     if (itens.reduce((s, m) => s + vol(m), 0) > vol(dentro) + E) return false;
@@ -146,10 +152,10 @@
     return true;
   }
 
-  // Medidas de uma caixa cadastrada, da maior para a menor; null se estiver incompleta
+  // Medidas de uma caixa cadastrada, da maior para a menor; null se faltar medida ou passar do limite dos Correios
   function medidasCaixa(c) {
     const m = [num(c?.comprimento), num(c?.largura), num(c?.altura)];
-    return m.every((x) => x > 0) ? m.sort((a, b) => b - a) : null;
+    return m.every((x) => x > 0 && x + PAREDE <= LADO_MAX) ? m.sort((a, b) => b - a) : null;
   }
   function escolherCaixa(cfg, linhas) {
     const opcoes = (cfg.caixas || [])
@@ -182,9 +188,9 @@
     const [altura, largura, comprimento] = (pronta ? pronta.m.map((x) => x + PAREDE) : sobMedida(cfg, linhas)).sort(crescente);
     const folgaPeso = num(cfg.folgaPeso) >= 0 ? num(cfg.folgaPeso) : 100;
     return {
-      altura: Math.min(100, Math.max(2, Math.ceil(altura))),
-      largura: Math.min(100, Math.max(11, Math.ceil(largura))),
-      comprimento: Math.min(100, Math.max(16, Math.ceil(comprimento))),
+      altura: Math.min(LADO_MAX, Math.max(2, Math.ceil(altura))),
+      largura: Math.min(LADO_MAX, Math.max(11, Math.ceil(largura))),
+      comprimento: Math.min(LADO_MAX, Math.max(16, Math.ceil(comprimento))),
       peso: Math.round(linhas.reduce((s, l) => s + l.peso, 0) + folgaPeso),
       valor: linhas.reduce((s, l) => s + l.valor, 0),
       origem: linhas.every((l) => l.temMedidas) ? "peca" : "padrao",
