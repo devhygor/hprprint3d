@@ -235,7 +235,9 @@
 
   if (!db) {
     mostrar("entrar");
-    avisar("Não consegui carregar o sistema de login. Recarregue a página.", true, 10000);
+    // Sem a biblioteca nada aqui funciona: trava os botões e deixa o aviso fixo, em vez de falhar ao tocar em Entrar
+    document.querySelectorAll("#tela-entrar button, #tela-entrar input").forEach((el) => (el.disabled = true));
+    avisar("Não consegui carregar o sistema de login. Recarregue a página ou fale com a gente no WhatsApp.", true, 2 ** 31 - 1);
     return;
   }
   db.auth.onAuthStateChange((evento) => {
