@@ -36,7 +36,21 @@
     return { ...peca, caracteristicas: { ...c, ...novo, peso } };
   }
 
+  // Personalização feita na loja (hoje, o chaveiro com nome). Quem desenha é assets/chaveiro.js; aqui só se guarda o que é conhecido:
+  // { tipo: "chaveiro", nome, fonte, corBase: { nome, hex }, corNome: { nome, hex } }
+  function personalizacaoDe(p) {
+    if (!p || typeof p !== "object" || p.tipo !== "chaveiro") return null;
+    const nome = String(p.nome ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+    if (!nome) return null;
+    const cor = (c) => ({
+      nome: String(c?.nome ?? "").trim().slice(0, 40),
+      hex: typeof c?.hex === "string" && /^(#[0-9a-f]{3,8}|transparente)$/i.test(c.hex) ? c.hex : "",
+    });
+    return { tipo: "chaveiro", nome, fonte: /^[a-z0-9-]{1,30}$/.test(p.fonte) ? p.fonte : "", corBase: cor(p.corBase), corNome: cor(p.corNome) };
+  }
+
   function normalizar(it) {
+    const personalizacao = personalizacaoDe(it?.personalizacao);
     const qtd = inteiro(it?.qtd, 1, 999, 1);
     const preco = Number(it?.preco);
     return {
@@ -48,6 +62,7 @@
       foto: typeof it?.foto === "string" && /^https?:\/\//.test(it.foto) ? it.foto.slice(0, 500) : "",
       preco: Number.isFinite(preco) && preco > 0 ? Math.round(preco * 100) / 100 : null,
       feito: inteiro(it?.feito, 0, qtd, 0),
+      ...(personalizacao ? { personalizacao } : {}),
     };
   }
 
@@ -107,5 +122,5 @@
   const ehFotoLeve = (u) => typeof u === "string" && u.includes(PASTA_LEVE) && /\.jpg$/i.test(u) && !/-p\.jpg$/i.test(u);
   const miniatura = (u) => (ehFotoLeve(u) ? u.replace(/\.jpg$/i, "-p.jpg") : u || "");
 
-  raiz.HPR_ITENS = { normalizar, medidaDe, textoMedida, pecaComMedida, comMedida, lista, unidades, resumo, progresso, linhasTexto, progressoHtml, ehFotoLeve, miniatura };
+  raiz.HPR_ITENS = { normalizar, personalizacaoDe, medidaDe, textoMedida, pecaComMedida, comMedida, lista, unidades, resumo, progresso, linhasTexto, progressoHtml, ehFotoLeve, miniatura };
 })(window);

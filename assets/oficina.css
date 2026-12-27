@@ -196,6 +196,23 @@ body { min-height: 100dvh; display: grid; grid-template-columns: 232px minmax(0,
 .chip-cor .bolinha { border-color: var(--contorno-cor); }
 .botao-google { border: 1px solid var(--linha); }
 
+/* ---------- Mercado Livre ---------- */
+#ml-conexao:empty { display: none; }
+.ml-conexao { display: flex; flex-direction: column; gap: 14px; }
+.ml-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.ml-linha > div { flex: 1 1 280px; }
+.ml-url { display: inline-block; margin-top: 4px; overflow-wrap: anywhere; user-select: all; }
+#ml-peca:not(:empty) { display: flex; flex-direction: column; gap: 14px; padding-top: 18px; border-top: 1px solid var(--color-rule); }
+.ml-sub { font: 700 1.05rem/1.3 var(--font-body); letter-spacing: 0; }
+.ml-anuncios { list-style: none; margin: 0; padding: 0; }
+.ml-anuncios li { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; padding: 12px 0; border-bottom: 1px solid var(--color-rule); }
+.ml-nome { flex: 1 1 220px; align-self: center; overflow-wrap: anywhere; }
+.ml-nome a { color: var(--color-link); }
+.ml-nome small { display: block; color: var(--color-muted); }
+.ml-anuncios .campo { width: 110px; }
+.ml-conta:empty { display: none; }
+.hoje-problema { padding: 8px 10px; border-radius: 8px; background: var(--color-warn-field); font-size: .88rem; }
+
 /* ---------- Impressora ---------- */
 #tela-impressora:not([hidden]) { display: flex; flex-direction: column; gap: 20px; }
 #tela-impressora .secao-cabeca, #tela-impressora p, #tela-impressora h2 { margin: 0; }

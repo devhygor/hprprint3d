@@ -31,6 +31,10 @@
     if (p.status === "enviado") return { texto: p.rastreio ? "Postado" : "Postado, sem rastreio" };
     if (!p.entrega) return { texto: p.prazo ? `Pediu para ${p.prazo}` : "Sem data combinada" };
     const dia = p.entrega.split("-").reverse().slice(0, 2).join("/");
+    if (p.externo) {
+      if (p.entrega < hoje) return { texto: `Atrasado, postar até ${dia}`, urgente: true };
+      return p.entrega === hoje ? { texto: "Postar hoje", urgente: true } : { texto: `Postar até ${dia}` };
+    }
     if (p.entrega < hoje) return { texto: `Atrasado, era ${dia}`, urgente: true };
     if (p.entrega === hoje) return { texto: "Entregar hoje", urgente: true };
     return { texto: `Entrega ${dia}` };
@@ -48,9 +52,18 @@
       const texto = its.length > 1 ? `Mais 1 pronta: ${esc(its[k].nome)}` : its[k].qtd > 1 ? "Marcar mais 1 pronta" : "Marcar pronta";
       return `<button class="botao botao-contorno botao-pequeno" type="button" data-hoje-pronta="${id}|${k}">${texto}</button>`;
     }
+    if (p.status === "pronto" && /^https:\/\/www\.mercadolivre\.com\.br\//.test(p.externo?.link || ""))
+      return `<a class="botao botao-contorno botao-pequeno" href="${esc(p.externo.link)}" target="_blank" rel="noopener">Etiqueta no Mercado Livre</a>`;
     if (p.status === "pronto") return FORA_DO_SITE.includes(p.canal) || p.etiqueta?.gerada ? abrir("Marcar como postado", "o-rastreio") : abrir("Fazer a etiqueta", "o-gerar-etiqueta");
     const link = Ped.linkRastreio(p);
     return link ? `<a class="botao botao-contorno botao-pequeno" href="${esc(link)}" target="_blank" rel="noopener">Ver rastreio</a>` : abrir("Colocar rastreio", "o-rastreio");
+  }
+
+  // Chaveiros com nome que ainda faltam imprimir: o arquivo sai pronto daqui
+  function arquivosDe(p) {
+    if (!["aprovado", "imprimindo"].includes(p.status)) return "";
+    const its = H.lista(p).map((i, k) => [i, k]).filter(([i]) => i.personalizacao && i.feito < i.qtd);
+    return its.slice(0, 3).map(([i, k]) => Ped.botoesChaveiro(i, k, p.id, { rotulo: its.length > 1 ? `Baixar 3MF: ${i.personalizacao.nome}` : "Baixar 3MF" })).join("");
   }
 
   function cartao(p, hoje) {
@@ -68,7 +81,9 @@
         <span class="hoje-canal"><i style="--cor:${CORES_CANAL[c] || "#8b84b3"}"></i>${esc(c)}</span>
         <span class="${prazo.urgente ? "atrasado" : ""}">${esc(p.status === "orcamento" ? "Esperando o cliente" : prazo.texto)}</span>
       </p>
+      ${p.externo?.problema ? `<p class="hoje-problema">${esc(p.externo.problema)}</p>` : ""}
       ${["aprovado", "imprimindo"].includes(p.status) && g.total ? `<div class="hoje-progresso"><span class="barra-prod" role="progressbar" aria-label="Peças prontas" aria-valuemin="0" aria-valuemax="${g.total}" aria-valuenow="${g.feitas}"><i style="width:${g.pct}%"></i></span><b>${g.feitas} de ${g.total}</b></div>` : ""}
+      ${arquivosDe(p)}
       ${acaoDe(p)}
     </article>`;
   }
@@ -156,6 +171,7 @@
       await Ped.carregar();
       Ped.ouvirMudancas();
       desenhar();
+      O.ml?.emDia();
     } catch (e) {
       $("#hoje-resumo").classList.add("urgente");
       $("#hoje-resumo").innerHTML = `<p>Não consegui carregar os pedidos: ${esc(erroLegivel(e))}.</p><button class="botao botao-contorno" type="button" data-aba-ir="hoje">Tentar de novo</button>`;

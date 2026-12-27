@@ -58,7 +58,8 @@
       .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, async (ev) => {
         await carregar().catch(() => {});
         desenharTudo();
-        if (ev.eventType === "INSERT" && ev.new?.origem === "site") avisar(`Pedido novo pelo site: ${ev.new.id}`);
+        const de = { site: "pelo site", mercadolivre: "do Mercado Livre" }[ev.new?.origem];
+        if (ev.eventType === "INSERT" && de) avisar(`Pedido novo ${de}: ${ev.new.id}`);
       })
       .subscribe();
   }
@@ -137,7 +138,9 @@
     const total = Number.isFinite(valor) ? valor + frete : NaN;
     // "Pago" só quando vocês marcam (ou quando o sinal já cobre o total)
     const falta = p.pago ? 0 : Number.isFinite(total) ? Math.max(0, total - sinal) : NaN;
-    return { peca, qtd, custoUn, custo, valor, frete, total, sinal, falta, pago: !!p.pago || (Number.isFinite(total) && total > 0 && sinal >= total - 0.004), lucro: valor - custo };
+    // Venda de marketplace: comissão e envio cobrados saem do lucro
+    const taxas = P.num(p.externo?.taxas, 0) + P.num(p.externo?.custo_envio, 0);
+    return { peca, qtd, custoUn, custo, valor, frete, total, sinal, falta, taxas, pago: !!p.pago || (Number.isFinite(total) && total > 0 && sinal >= total - 0.004), lucro: valor - custo - taxas };
   }
 
   // Redesenha a tela de pedidos que estiver aberta (a lista ou a "Hoje")
@@ -170,7 +173,7 @@
         <span class="barra-prod" role="progressbar" aria-valuemin="0" aria-valuemax="${g.total}" aria-valuenow="${g.feitas}" aria-label="Peças prontas de ${esc(p.id)}"><i style="width:${g.pct}%"></i></span>
       </summary>
       <ul class="cp-itens">${its.map((i, k) => `<li class="${i.feito >= i.qtd ? "pronto" : ""}">
-        <span class="cpi-nome">${esc(i.nome)}${i.cor ? `<small>${esc(i.cor)}</small>` : ""}${i.medida ? `<small class="cp-medida-i">${esc(H.textoMedida(i.medida))}</small>` : ""}</span>
+        <span class="cpi-nome">${esc(i.nome)}${i.cor ? `<small>${esc(i.cor)}</small>` : ""}${i.medida ? `<small class="cp-medida-i">${esc(H.textoMedida(i.medida))}</small>` : ""}${CH3D.ehChaveiro(i) ? `<span class="ch-acoes">${botoesChaveiro(i, k, p.id)}</span>` : ""}</span>
         <span class="cpi-ctrl">
           <button type="button" data-feito="${esc(p.id)}|${k}|-1" ${i.feito <= 0 ? "disabled" : ""} aria-label="Uma a menos: ${esc(i.nome)}">−</button>
           <b>${i.feito}/${i.qtd}</b>
@@ -178,6 +181,65 @@
         </span></li>`).join("")}</ul>
     </details>`;
   }
+
+  // ---------- Chaveiro com nome: arquivo de impressão ----------
+  const CH = window.HPR_CHAVEIRO;
+  const CH3D = window.HPR_CHAVEIRO3D;
+  // Botões do item k. Sem pedidoId, vale o pedido que está aberto no editor (mesmo antes de salvar).
+  function botoesChaveiro(i, k, pedidoId = "", { stl = false, rotulo = "Baixar 3MF" } = {}) {
+    if (!CH3D.ehChaveiro(i)) return "";
+    const b = (acao, texto) => `<button class="botao botao-contorno botao-pequeno" type="button" data-ch3d="${acao}" data-pedido="${esc(pedidoId)}" data-item="${k}">${esc(texto)}</button>`;
+    return b("3mf", rotulo) + (stl ? b("stl", "Baixar STL") : "") + (O.impressora?.adicionar ? b("impressora", "Mandar para a impressora") : "");
+  }
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-ch3d]");
+    if (!b) return;
+    const noEditor = atual;
+    const pedidoAgora = () => (b.dataset.pedido ? estado.pedidos.find((x) => x.id === b.dataset.pedido) : noEditor);
+    let pedido = pedidoAgora();
+    const k = Number(b.dataset.item);
+    let i = H.lista({ itens: pedido?.itens || [] })[k];
+    if (!i) return;
+    if (b.dataset.ch3d === "impressora" && !pedido.id) { avisar("Salve o pedido antes de mandar para a impressora.", true); return; }
+    const acao = b.dataset.ch3d;
+    const texto = b.textContent;
+    b.disabled = true;
+    b.textContent = "Gerando…";
+    try {
+      await CH3D.preparar(i);
+      // A primeira vez baixa o gerador e pode demorar: usa a quantidade de agora, não a de quando clicou
+      pedido = pedidoAgora() || pedido;
+      i = H.lista({ itens: pedido.itens || [] })[k];
+      if (!CH3D.ehChaveiro(i)) throw new Error("esse item mudou. Tente de novo");
+      const falta = i.qtd - i.feito || i.qtd; // tudo pronto: refaz a quantidade inteira
+      const r = await CH3D.gerar(i, { formato: acao === "stl" ? "stl" : "3mf", qtd: falta, pedido: pedido.id || "" });
+      const partes = [];
+      if (acao === "impressora") {
+        await O.impressora.adicionar({ arquivo: r.blob, nome: r.nome, pedidoId: pedido.id || null, item: k, pecaId: i.id, cor: i.cor, quantidade: r.qtd });
+        partes.push(`${r.nome} entrou na fila da impressora.`);
+      } else {
+        const url = URL.createObjectURL(r.blob);
+        const a = Object.assign(document.createElement("a"), { href: url, download: r.nome });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        partes.push(`Baixei ${r.nome}.`);
+      }
+      if (acao === "stl") partes.push("Tem 1 chaveiro, sem cor.");
+      else {
+        partes.push(`${r.qtd > 1 ? `São ${r.qtd} chaveiros` : "É 1 chaveiro"} na mesa.`);
+        if (falta > r.qtd) partes.push(`Cabem ${r.cabem} por mesa e faltam ${falta}: imprima mais de uma vez.`);
+      }
+      if (i.medida) partes.push("A medida personalizada não entra no arquivo: ajuste o tamanho no fatiador.");
+      avisar(partes.join(" "), false, partes.length > 2 ? 9000 : 5000);
+    } catch (err) {
+      avisar("Não consegui gerar o arquivo: " + (err?.message || err) + ".", true, 8000);
+    } finally {
+      b.disabled = false;
+      b.textContent = texto;
+    }
+  });
 
   function desenharLista() {
     desenharFiltros();
@@ -203,7 +265,7 @@
         const s = statusDe(p.status);
         const c = contas(p);
         const atrasado = p.entrega && p.entrega < hoje && !FECHADOS.includes(p.status);
-        const entrega = p.entrega ? `<span class="${atrasado ? "atrasado" : ""}">Entrega ${new Date(p.entrega + "T12:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}${atrasado ? " (atrasado)" : ""}</span>` : p.prazo ? `<span>Cliente pediu: ${esc(p.prazo)}</span>` : "";
+        const entrega = p.entrega ? `<span class="${atrasado ? "atrasado" : ""}">${p.externo ? "Postar até" : "Entrega"} ${new Date(p.entrega + "T12:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}${atrasado ? " (atrasado)" : ""}</span>` : p.prazo ? `<span>Cliente pediu: ${esc(p.prazo)}</span>` : "";
         return `<article class="cartao-pedido" style="--cor:${s.cor}">
           <div class="cp-topo">
             <span class="cp-codigo">${esc(p.id)}</span>
@@ -217,6 +279,7 @@
             ${H.comMedida(H.lista(p)) && ["novo", "orcamento"].includes(p.status) ? `<span class="cp-medida" title="Medida personalizada muda o custo: confira o valor antes de mandar o orçamento">Medida personalizada: aprovar orçamento</span>` : ""}
             ${(p.referencias || []).length ? `<span class="cp-ref">${p.referencias.length} ${p.referencias.length > 1 ? "imagens" : "imagem"} de referência</span>` : ""}
             ${Number.isFinite(c.valor) ? `<span>${brl(c.total)}${c.frete > 0 ? ` <small class="cp-frete">(frete ${brl(c.frete)})</small>` : ""}${c.pago ? ` <span class="cp-pago">pago</span>` : c.total > 0 ? ` <span class="cp-a-receber">${c.sinal > 0 ? `falta ${brl(c.falta)}` : "a receber"}</span>` : ""}</span>` : ""}
+            ${p.externo?.problema ? `<span class="cp-medida">${esc(p.externo.problema)}</span>` : ""}
             ${p.envio ? `<span class="cp-envio">${esc(p.envio.split(" · ")[0])}</span>` : ""}
           </div>
           ${producaoCartao(p)}
@@ -290,7 +353,7 @@
     if (!sel) return;
     const p = estado.pedidos.find((x) => x.id === sel.dataset.status);
     if (!p || p.status === sel.value) return;
-    if (sel.value === "enviado" && !p.rastreio) {
+    if (sel.value === "enviado" && !p.rastreio && !p.externo) {
       // Precisa do código de rastreio: abre o pedido já em "Enviado" com o campo pronto para colar
       sel.value = p.status;
       abrir(p.id);
@@ -421,6 +484,7 @@
     $("#titulo-pedido").textContent = existente ? `Pedido ${existente.id}` : "Novo pedido";
     $("#o-status").innerHTML = STATUS.map((s) => `<option value="${s.id}">${s.nome}</option>`).join("");
     for (const [k, sel] of Object.entries(CAMPOS)) $(sel).value = atual[k] ?? "";
+    $("#o-lista-cores").replaceChildren(...[...new Set([...estado.pecas.flatMap((p) => p.cores || []), ...CH.CORES].map((c) => c.nome))].map((n) => new Option("", n)));
     $("#o-lista-pecas").innerHTML = estado.pecas.map((p) => `<option value="${esc(p.nome)}">`).join("");
     $("#o-status-colar").className = "dica";
     $("#o-status-colar").textContent = "Opcional. Se o pedido veio pelo formulário do site, cole a mensagem e os campos se preenchem. Pedido de Instagram, Shopee, pessoalmente etc.: preencha direto abaixo.";
@@ -434,6 +498,7 @@
     $("#o-pago").checked = !!atual.pago;
     atualizarRastreio(false);
     desenharEtiqueta();
+    desenharExterno();
     $("#o-frete-opcoes").innerHTML = "";
     const doSite = atual.origem === "site" && atual.frete != null;
     $("#o-frete-dica").hidden = !doSite;
@@ -441,6 +506,19 @@
     voltarPara = $("#tela-hoje").hidden ? "pedidos" : "hoje";
     mostrar("pedido");
     atualizarLado();
+  }
+
+  // Pedido do Mercado Livre: etiqueta, rastreio e conversa com o comprador ficam lá
+  function desenharExterno() {
+    const x = atual.externo;
+    $("#o-externo").hidden = !x;
+    $("#o-etiqueta-bloco").hidden = !!x;
+    if (!x) return;
+    const link = /^https:\/\/www\.mercadolivre\.com\.br\//.test(x.link || "") ? x.link : "";
+    $("#o-externo").innerHTML = `<legend>Venda do Mercado Livre</legend>
+      ${x.problema ? `<p class="dica alerta">${esc(x.problema)}</p>` : ""}
+      <p class="dica">Imprima a etiqueta e fale com o comprador por lá. Quando o pacote for postado, este pedido passa para Enviado sozinho e a venda entra no Financeiro.</p>
+      ${link ? `<a class="botao botao-contorno botao-pequeno" href="${esc(link)}" target="_blank" rel="noopener">Abrir a venda no Mercado Livre</a>` : ""}`;
   }
 
   // Imagens de referência: ficam num armazenamento privado, então geramos links temporários
@@ -477,6 +555,44 @@
   }
 
   // ---------- Itens do pedido (carrinho) e produção ----------
+  // Chaveiro com nome digitado aqui (pedido do Instagram, WhatsApp...) ou vindo da loja
+  const NOME_CHAVEIRO = "Chaveiro com nome";
+  const corDigitada = (texto) => {
+    const nome = String(texto || "").trim();
+    const achada = [...estado.pecas.flatMap((p) => p.cores || []), ...CH.CORES].find((c) => c.nome.toLowerCase() === nome.toLowerCase());
+    return { nome, hex: achada?.hex || "" };
+  };
+  function camposChaveiro(i, k) {
+    const p = i.personalizacao;
+    if (!p) return "";
+    const campo = (c, rotulo, valor, extra) => `<label class="campo">${rotulo}<input type="text" data-ch="${c}" value="${esc(valor || "")}" ${extra}></label>`;
+    return `<div class="ch-campos">
+      ${campo("nome", "Nome no chaveiro", p.nome, `maxlength="${CH.MAX_LETRAS}" autocomplete="off"`)}
+      <label class="campo">Letra<select data-ch="fonte">${CH.FONTES.map((f) => `<option value="${f.id}" ${f.id === p.fonte ? "selected" : ""}>${esc(f.nome)}</option>`).join("")}</select></label>
+      ${campo("corNome", "Cor do nome", p.corNome?.nome, `maxlength="40" list="o-lista-cores"`)}
+      ${campo("corBase", "Cor da base", p.corBase?.nome, `maxlength="40" list="o-lista-cores"`)}
+    </div>
+    <div class="ch-acoes" data-ch-acoes ${CH3D.ehChaveiro(i) ? "" : "hidden"}>${botoesChaveiro({ personalizacao: { ...p, nome: p.nome || "-" } }, k, "", { stl: true })}
+      <span class="dica">Sem AMS, troque o filamento na altura de ${CH3D.ALTURA_BASE.toLocaleString("pt-BR")} mm: até ali é a base, depois é o nome.</span></div>`;
+  }
+  function mudouChaveiro(el, i) {
+    const p = i.personalizacao;
+    const antes = p.nome;
+    const c = el.dataset.ch;
+    if (c === "nome") p.nome = CH.limpar(el.value);
+    else if (c === "fonte") p.fonte = el.value;
+    else p[c] = corDigitada(el.value);
+    if (c === "nome" && el.value !== p.nome) el.value = p.nome;
+    // O nome e a cor do item acompanham, porque é o que aparece nas listas, no e-mail e no WhatsApp
+    const linha = el.closest("[data-k]");
+    const fim = `: ${antes}`;
+    const inicio = antes && i.nome.endsWith(fim) ? i.nome.slice(0, -fim.length) : i.nome;
+    if (c === "nome") i.nome = p.nome.trim() ? `${inicio || NOME_CHAVEIRO}: ${p.nome}` : inicio;
+    i.cor = CH.textoCor(p);
+    linha.querySelector('[data-campo="nome"]').value = i.nome;
+    linha.querySelector('[data-campo="cor"]').value = i.cor;
+    linha.querySelector("[data-ch-acoes]").hidden = !CH3D.ehChaveiro(i);
+  }
   const pecaPorNome = (nome) => estado.pecas.find((p) => p.nome.toLowerCase() === String(nome).trim().toLowerCase());
   function desenharItens() {
     const its = atual.itens || [];
@@ -511,6 +627,8 @@
             <input type="text" data-med="obs" maxlength="200" value="${esc(i.medida.obs || "")}" placeholder="Observação" aria-label="Observação da medida do item ${k + 1}">
             <span class="med-aviso">Medida diferente muda o custo: ajuste o valor das peças antes de mandar o orçamento.</span>
           </span>` : ""}
+          <label class="med-liga"><input type="checkbox" data-ch-on ${i.personalizacao ? "checked" : ""}> Chaveiro com nome</label>
+          ${camposChaveiro(i, k)}
         </div>
       </div>`;
     }).join("");
@@ -541,6 +659,12 @@
       if (im) { im.medida = { ...(im.medida || {}), [med.dataset.med]: med.value }; atualizarLado(); }
       return;
     }
+    const ch = e.target.closest("[data-ch]");
+    if (ch) {
+      const ic = atual.itens[Number(ch.closest("[data-k]").dataset.k)];
+      if (ic?.personalizacao) { mudouChaveiro(ch, ic); atualizarLado(); }
+      return;
+    }
     const campo = e.target.closest("[data-campo]");
     if (!campo) return;
     const i = atual.itens[Number(campo.closest("[data-k]").dataset.k)];
@@ -561,6 +685,20 @@
   // Ao sair do campo de quantidade, redesenha (o contador "n/total" muda)
   $("#o-itens").addEventListener("change", (e) => {
     if (e.target.closest('[data-campo="qtd"], [data-campo="nome"]')) mexeuNosItens();
+    const chOn = e.target.closest("[data-ch-on]");
+    if (chOn) {
+      const ic = atual.itens[Number(chOn.closest("[data-k]").dataset.k)];
+      if (ic) {
+        const fim = `: ${ic.personalizacao?.nome}`;
+        if (!chOn.checked && ic.nome.endsWith(fim)) ic.nome = ic.nome.slice(0, -fim.length);
+        // Desmarcou: volta a cor que o item tinha antes de virar chaveiro
+        if (chOn.checked) ic.corAntes = ic.cor || "";
+        else if (ic.personalizacao && ic.cor === CH.textoCor(ic.personalizacao)) ic.cor = ic.corAntes || "";
+        ic.personalizacao = chOn.checked ? { tipo: "chaveiro", nome: "", fonte: CH.FONTES[0].id, corBase: corDigitada(""), corNome: corDigitada("") } : null;
+        if (chOn.checked && !ic.nome) ic.nome = NOME_CHAVEIRO;
+        mexeuNosItens();
+      }
+    }
     const on = e.target.closest("[data-med-on]");
     if (on) {
       const im = atual.itens[Number(on.closest("[data-k]").dataset.k)];
@@ -633,6 +771,7 @@
       } else linhas.push(["Valor combinado", brl(c.valor)]);
       linhas.push(["Sinal recebido", brl(c.sinal)]);
       linhas.push(["Falta receber", c.pago ? `<span class="pos">pago</span>` : brl(Math.max(0, c.falta))]);
+      if (c.taxas > 0) linhas.push(["Taxas e envio do canal", brl(c.taxas)]);
       if (c.peca) linhas.push(["Lucro estimado", `<span class="${c.lucro < 0 ? "neg" : "pos"}">${brl(c.lucro)}</span>`]);
     }
     $("#o-contas").innerHTML = linhas.map(([a, b]) => `<dt style="--cor:transparent">${a}</dt><dd>${b}</dd>`).join("");
@@ -727,7 +866,7 @@
     }
     d.rastreio = R.limpar(d.rastreio);
     if (d.rastreio && !d.transportadora) d.transportadora = R.detectar(d.rastreio) || "outra";
-    if (d.status === "enviado" && !d.rastreio &&
+    if (d.status === "enviado" && !d.rastreio && !atual.externo &&
         !confirm("O pedido está como Enviado mas sem código de rastreio. Salvar mesmo assim? (bom para entrega em mãos ou motoboy)")) {
       $("#o-rastreio").focus();
       return;
@@ -934,6 +1073,6 @@
   $("#o-etiqueta-info").addEventListener("click", (e) => { if (e.target.closest("#o-etiqueta-atualizar")) concluirEtiqueta(); });
 
   O.ganchos.pedidos = abrirPedidos;
-  O.pedidos = { carregar, ouvirMudancas, abrir, mudarProducao, statusDe, contas, hojeLocal, linkRastreio: (p) => window.HPR_RASTREIO.dePedido(p)?.link };
+  O.pedidos = { botoesChaveiro, carregar, ouvirMudancas, abrir, mudarProducao, statusDe, contas, hojeLocal, linkRastreio: (p) => window.HPR_RASTREIO.dePedido(p)?.link };
   O.lerMensagemPedido = lerMensagem; // usado nos testes
 })();

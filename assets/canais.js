@@ -11,6 +11,7 @@
   ];
   let escolhida = null;  // id da peça aberta
   let precos = {};       // preços digitados para testar nela
+  let reais = {};        // comissão e envio consultados na conta do Mercado Livre: { "id da peça|preço": { comissao, envio } }
 
   const imposto = () => P.num(estado.config.impostoPct);
   const nomeCanal = (c) => `<span class="hoje-canal"><i style="--cor:${c.cor}"></i>${c.nome}</span>`;
@@ -24,7 +25,13 @@
     return {
       custo: r.custo.total, peso,
       preco: (id) => (id === "direta" && vitrine > 0 ? vitrine : r.canais[id].sugerido),
-      sobra: (id, preco) => P.analisar(preco, r.custo.total, estado.config.canais[id], imposto(), peso),
+      sobra: (id, preco) => {
+        const tabela = P.analisar(preco, r.custo.total, estado.config.canais[id], imposto(), peso);
+        const real = id === "mercadolivre" && reais[`${peca.id}|${preco}`];
+        if (!real) return tabela;
+        const taxas = real.comissao + real.envio + preco * imposto() / 100;
+        return { ...tabela, real, taxas, lucro: preco - taxas - r.custo.total };
+      },
       melhor: (id, preco) => P.precoMelhorAbaixo(preco, r.custo.total, estado.config.canais[id], imposto(), peso),
     };
   }
@@ -32,7 +39,7 @@
   function linhaCanal(c, conta) {
     const preco = precos[c.id] ?? conta.preco(c.id);
     const a = conta.sobra(c.id, preco);
-    return `<td data-n="Taxas e envio" class="num">${brl(a.taxas)}</td>
+    return `<td data-n="Taxas e envio" class="num">${brl(a.taxas)}${a.real ? `<small>${brl(a.real.comissao)} + envio ${brl(a.real.envio)}</small>` : ""}</td>
       <td data-n="Custo da peça" class="num">${brl(conta.custo)}</td>
       <td data-n="Sobra para vocês" class="num"><b class="${classe(a.lucro)}">${brl(a.lucro)}</b></td>`;
   }
@@ -40,6 +47,7 @@
     return CANAIS.map((c) => {
       const preco = precos[c.id] ?? conta.preco(c.id);
       const m = preco > 0 && conta.melhor(c.id, preco);
+      if (reais[`${escolhida}|${preco}`] && c.id === "mercadolivre") return ""; // a dica usa a tabela, que aqui já foi trocada pelo valor da conta
       return m ? `<p class="canais-aviso"><b>${c.nome}:</b> a ${brl(m.preco)} sobra ${brl(m.lucro)}, mais que os ${brl(conta.sobra(c.id, preco).lucro)} de ${brl(preco)}. As taxas sobem quando o preço passa desse valor.</p>` : "";
     }).join("");
   }
@@ -68,8 +76,40 @@
             ${linhaCanal(k, conta)}</tr>`;
         }).join("")}</tbody></table>
       <div id="canais-avisos">${avisosDe(conta)}</div>
-      <p class="dica">Mude um preço para testar. Isso não altera a vitrine nem os anúncios.</p>
+      <p class="dica">Mude um preço para testar. Isso não altera a vitrine nem os anúncios. <span id="canais-fonte"></span></p>
+      <div id="ml-peca"></div>
     </section>`;
+    O.ml?.desenharPeca(peca, () => precos.mercadolivre ?? conta.preco("mercadolivre"));
+    consultarReal();
+  }
+
+  // Troca a estimativa do Mercado Livre pelo valor cobrado na conta da loja
+  let espera;
+  async function consultarReal() {
+    const peca = estado.pecas.find((p) => p.id === escolhida);
+    if (!peca || !O.ml?.conectado()) return;
+    const conta = contasDe(peca);
+    const preco = precos.mercadolivre ?? conta.preco("mercadolivre");
+    if (!(preco > 0)) return;
+    const chave = `${peca.id}|${preco}`;
+    let falhou = false;
+    if (!reais[chave]) {
+      $("#canais-fonte").textContent = "Consultando as taxas na conta do Mercado Livre…";
+      const r = await O.ml.custos(peca, preco).catch(() => null);
+      if (r?.comissao != null && r?.envio != null) reais[chave] = r;
+      else falhou = true;
+    }
+    // Enquanto consultava, a pessoa pode ter mudado de peça ou de preço
+    if (escolhida !== peca.id || (precos.mercadolivre ?? conta.preco("mercadolivre")) !== preco) return;
+    $("#canais-fonte").textContent = falhou ? "O Mercado Livre não informou as taxas agora; o valor dele é uma estimativa pela tabela." : "As taxas do Mercado Livre vieram da conta de vocês.";
+    trocarLinha("mercadolivre");
+  }
+  function trocarLinha(id) {
+    const conta = contasDe(estado.pecas.find((p) => p.id === escolhida));
+    const linha = $(`#canais-peca tr[data-canal="${id}"]`);
+    linha.querySelectorAll("td:not(:first-of-type)").forEach((td) => td.remove());
+    linha.insertAdjacentHTML("beforeend", linhaCanal(CANAIS.find((c) => c.id === id), conta));
+    $("#canais-avisos").innerHTML = avisosDe(conta);
   }
 
   function desenharLista() {
@@ -110,17 +150,19 @@
     const id = e.target.dataset.canaisPreco;
     if (!id) return;
     precos[id] = P.num(e.target.value, 0);
-    const conta = contasDe(estado.pecas.find((p) => p.id === escolhida));
-    const linha = e.target.closest("tr");
-    linha.querySelectorAll("td:not(:first-of-type)").forEach((td) => td.remove());
-    linha.insertAdjacentHTML("beforeend", linhaCanal(CANAIS.find((c) => c.id === id), conta));
-    $("#canais-avisos").innerHTML = avisosDe(conta);
+    trocarLinha(id);
+    if (id !== "mercadolivre" || !O.ml?.conectado()) return;
+    $("#canais-fonte").textContent = "";
+    clearTimeout(espera);
+    espera = setTimeout(consultarReal, 700);
   });
 
   O.ganchos.canais = () => {
     if (!estado.pecas.some((p) => p.id === escolhida)) escolhida = [...estado.pecas].sort((a, b) => String(a.nome).localeCompare(b.nome))[0]?.id || null;
     precos = {};
+    reais = {};
     desenharPeca();
     desenharLista();
+    O.ml?.abrirCanais(desenharPeca);
   };
 })();

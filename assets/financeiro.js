@@ -688,6 +688,7 @@
   // ---------- Pedidos enviados ou entregues viram venda (uma vez só por pedido) ----------
   O.lancarPedido = async function (p) {
     if (!p || !["enviado", "entregue"].includes(p.status) || !(n(p.valor) > 0)) return "";
+    if (p.origem === "mercadolivre") return ""; // a função do Mercado Livre lança, já com as taxas
     if (!carregado) { try { await carregar(); } catch { return ""; } }
     if (lancs.some((l) => l.pedido_id === p.id && l.tipo === "entrada")) return "";
     const linha = {

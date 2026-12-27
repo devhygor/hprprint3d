@@ -162,8 +162,8 @@
     const [id, k] = $("#imp-destino").value.split("|");
     return pendentes().find((x) => x.p.id === id && x.k === Number(k));
   };
-  // Peça que já foi impressa: dá para usar o mesmo arquivo. Medida personalizada precisa de arquivo próprio.
-  const anterior = (x) => x?.i.id && !x.i.medida && fila.find((i) => i.peca_id === x.i.id && i.status === "concluida" && i.fatiado && !i.info?.personalizada);
+  // Peça que já foi impressa: dá para usar o mesmo arquivo. Medida personalizada e chaveiro com nome precisam de arquivo próprio.
+  const anterior = (x) => x?.i.id && !x.i.medida && !window.HPR_CHAVEIRO3D?.ehChaveiro(x.i) && fila.find((i) => i.peca_id === x.i.id && i.status === "concluida" && i.fatiado && !i.info?.personalizada);
   function desenharRepetir() {
     const x = destino(), ja = anterior(x);
     $("#imp-repetir-campo").hidden = !ja;
@@ -185,6 +185,8 @@
     if (!arquivo || !extensao) throw new Error("mande um arquivo .3mf ou .stl");
     if (arquivo.size > MAX_ARQUIVO) throw new Error("o arquivo passa de 50 MB, o limite do armazenamento");
     const mesas = extensao === "3mf" ? await window.HPR_3MF.mesasFatiadas(arquivo).catch(() => { throw new Error("não consegui abrir o arquivo. Ele parece estar corrompido"); }) : [];
+    // Guarda o nome do item para não marcar a peça errada se o pedido mudar depois
+    pecaNome ||= H.lista(estado.pedidos.find((p) => p.id === pedidoId))[item]?.nome || null;
     const id = crypto.randomUUID();
     const caminho = `original/${id}.${extensao}`;
     const envio = await db.storage.from("impressao").upload(caminho, arquivo, { contentType: "application/octet-stream" });
