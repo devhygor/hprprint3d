@@ -27,6 +27,31 @@
     } catch {}
   });
 
+  // ---------- Caixas que a loja usa ----------
+  const MEDIDAS = [["comprimento", "Comprimento"], ["largura", "Largura"], ["altura", "Altura"]];
+  function linhaCaixa(c = {}) {
+    const li = document.createElement("li");
+    li.className = "cx-linha";
+    li.innerHTML = `<label class="campo cx-nome">Nome<input data-cx="nome" maxlength="30" autocomplete="off" placeholder="ex.: Média" value="${esc(c.nome || "")}"></label>
+      <button type="button" class="botao botao-contorno botao-pequeno cx-tirar">Remover</button>` +
+      MEDIDAS.map(([k, nome]) => `<label class="campo">${nome}<input data-cx="${k}" type="number" min="1" max="100" step="0.5" inputmode="decimal" value="${esc(c[k] ?? "")}"></label>`).join("");
+    $("#lf-caixas").append(li);
+    return li;
+  }
+  const atualizarCaixas = () => { $("#lf-sem-caixas").hidden = !!$("#lf-caixas").children.length; };
+  const lerCaixas = () => [...$("#lf-caixas").children].map((li) => {
+    const v = (k) => li.querySelector(`[data-cx="${k}"]`).value.trim();
+    return { nome: v("nome"), ...Object.fromEntries(MEDIDAS.map(([k]) => [k, v(k) === "" ? "" : Number(v(k))])) };
+  });
+  $("#lf-add-caixa").addEventListener("click", () => { linhaCaixa().querySelector("input").focus(); atualizarCaixas(); });
+  $("#lf-caixas").addEventListener("click", (e) => {
+    const b = e.target.closest(".cx-tirar");
+    if (!b) return;
+    b.closest("li").remove();
+    atualizarCaixas();
+    $("#lf-add-caixa").focus();
+  });
+
   function preencher() {
     carregarRemetente().catch(() => {});
     const c = F.config(estado.site);
@@ -48,6 +73,9 @@
           <input data-tf-prazo="${r.id}" type="number" min="0" inputmode="numeric" value="${esc(t.prazo ?? "")}" aria-label="Prazo para ${esc(r.nome)}">
         </div>`;
       }).join("");
+    $("#lf-caixas").innerHTML = "";
+    c.caixas.forEach(linhaCaixa);
+    atualizarCaixas();
     $("#lf-larg").value = c.pacote.largura;
     $("#lf-alt").value = c.pacote.altura;
     $("#lf-comp").value = c.pacote.comprimento;
@@ -67,6 +95,7 @@
       local: { ativo: $("#lf-local").checked, texto: $("#lf-local-texto").value.trim(), valor: n("#lf-local-valor"), prazo: n("#lf-local-prazo") },
       tabela: F.REGIOES.map((r) => ({ id: r.id, valor: n(`[data-tf-valor="${r.id}"]`), prazo: n(`[data-tf-prazo="${r.id}"]`) })),
       pacote: { largura: n("#lf-larg") || 16, altura: n("#lf-alt") || 12, comprimento: n("#lf-comp") || 20, peso: n("#lf-peso") || 300 },
+      caixas: lerCaixas().filter((c) => c.nome || MEDIDAS.some(([k]) => c[k] !== "")),
       folgaPeso: n("#lf-folga-peso") === "" ? 100 : n("#lf-folga-peso"),
       folgaCm: n("#lf-folga-cm") === "" ? 10 : n("#lf-folga-cm"),
       real: $("#lf-real").checked,
@@ -81,6 +110,12 @@
   $("#lf-salvar").addEventListener("click", async () => {
     const frete = ler();
     if (frete.real && frete.cepOrigem.length !== 8) { avisar("Para o Melhor Envio, preencha o CEP de onde vocês enviam.", true); $("#lf-cep").focus(); return; }
+    const incompleta = lerCaixas().findIndex((c) => (c.nome || MEDIDAS.some(([k]) => c[k] !== "")) && !F.medidasCaixa(c));
+    if (incompleta >= 0) {
+      avisar("Preencha as três medidas de cada caixa ou remova a linha.", true, 6000);
+      [...$("#lf-caixas").children[incompleta].querySelectorAll('input[type="number"]')].find((i) => !(Number(i.value) > 0))?.focus();
+      return;
+    }
     estado.site = { ...estado.site, frete };
     const rem = lerRemetente();
     rem.cpf = rem.cpf.replace(/\D/g, ""); rem.uf = rem.uf.toUpperCase();
@@ -98,9 +133,10 @@
     if (frete.cepOrigem.length !== 8) { avisar("Preencha o CEP de onde vocês enviam.", true); $("#lf-cep").focus(); return; }
     alvo.innerHTML = `<p class="dica">Consultando o Melhor Envio…</p>`;
     try {
+      const cx = F.caixa(frete, null, 1);
       const ops = await F.cotarReal(window.HPR_SUPABASE, frete, "01310100", F.produtos(frete, null, 1));
       alvo.innerHTML = ops.length
-        ? `<p class="dica">Funcionou! Caixa padrão para São Paulo/SP:</p><ul class="lista-teste">${ops.map((o) => `<li>${esc(o.nome)}: <b>${brl(o.valor)}</b>${o.prazo ? `, ${esc(o.prazo)}` : ""}</li>`).join("")}</ul>`
+        ? `<p class="dica">Funcionou! Pacote de ${cx.comprimento} × ${cx.largura} × ${cx.altura} cm para São Paulo/SP:</p><ul class="lista-teste">${ops.map((o) => `<li>${esc(o.nome)}: <b>${brl(o.valor)}</b>${o.prazo ? `, ${esc(o.prazo)}` : ""}</li>`).join("")}</ul>`
         : `<p class="dica alerta">O Melhor Envio respondeu, mas sem opções para essa caixa.</p>`;
     } catch (e) {
       const m = String(e.message || "");
