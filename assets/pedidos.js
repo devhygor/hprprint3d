@@ -854,7 +854,7 @@
     const varias = listaFreteAdm();
     const cx = varias ? F.caixaVarios(cfg, varias) : F.caixa(cfg, peca && { id: peca.id, preco: peca.precoVitrine, caracteristicas: peca.caracteristicas }, d.quantidade);
     $("#et-altura").value = cx.altura; $("#et-largura").value = cx.largura; $("#et-comprimento").value = cx.comprimento; $("#et-peso").value = cx.peso;
-    $("#et-caixa-origem").textContent = cx.origem === "peca" ? "(pelas medidas da peça + folga)" : "(caixa padrão + folga; confira)";
+    $("#et-caixa-origem").textContent = textoCaixa(cx);
     $("#et-valor").value = (P.num(d.valor, 0) || cx.valor).toFixed(2);
     $("#et-opcoes").innerHTML = "";
     $("#et-comprar").disabled = true;
@@ -867,6 +867,12 @@
     } catch (e) { $("#et-saldo").innerHTML = `<span class="erro">${esc(e.message)}</span>`; }
     cotarEtiqueta();
   });
+  function textoCaixa(cx) {
+    const falta = cx.origem === "peca" ? "" : "; tem peça sem medidas, confira";
+    if (cx.nomeCaixa) return `(use a caixa ${cx.nomeCaixa}; medidas de fora${falta})`;
+    if (cx.nenhumaServe) return `(nenhuma caixa cadastrada serve; calculada sob medida${falta})`;
+    return cx.origem === "peca" ? "(sob medida: peças + folga)" : "(sob medida; tem peça sem medidas, confira)";
+  }
   const volumeEt = () => ({ altura: $("#et-altura").value, largura: $("#et-largura").value, comprimento: $("#et-comprimento").value, peso: $("#et-peso").value });
   async function cotarEtiqueta() {
     const alvo = $("#et-opcoes");

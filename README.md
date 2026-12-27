@@ -19,3 +19,11 @@ Site da loja [@hprprint3d](https://www.instagram.com/hprprint3d/), em https://hp
 - Mão de obra = preparo da impressão (dividido pelas peças) + minutos de acabamento × valor da hora
 - \+ embalagem, acabamento, licença e outros
 - Preço sugerido = (custo + tarifa fixa + frete) ÷ (1 − margem − impostos − comissão), respeitando as faixas de cada canal
+- Mercado Livre: o "frete" é o custo de envio por preço e peso cobrado (`ENVIO_ML` em `assets/precificador.js`). O peso cobrado é o maior entre o real e o cubado (C × L × A ÷ 6000) da caixa que o site usaria para uma unidade
+- Quando uma taxa mudar: atualize `CONFIG_PADRAO` e, para trocar também em quem já salvou os custos, inclua os valores antigos em `FAIXAS_ANTIGAS`
+
+## Como a caixa do frete é escolhida
+
+- Com caixas cadastradas (oficina, Loja > Frete): a menor em que todas as peças cabem, com até 1 cm de proteção de cada lado de cada peça. Para o frete vai a medida de fora (+1 cm)
+- Sem caixas, ou se nenhuma servir: sob medida, com as peças empilhadas e a folga uma vez só para o pedido inteiro
+- Peça sem medidas usa o pacote padrão

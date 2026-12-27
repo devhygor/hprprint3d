@@ -19,8 +19,9 @@
     local: { ativo: false, valor: "", prazo: "", texto: "Entrega em mãos (motoboy)" },
     tabela: REGIOES.map((r) => ({ id: r.id, valor: "", prazo: "" })),
     pacote: { largura: 16, altura: 12, comprimento: 20, peso: 300 },
+    caixas: [],     // caixas que a loja usa (medidas de dentro, em cm): { nome, comprimento, largura, altura }
     folgaPeso: 100, // gramas somadas sempre (embalagem, fita, papel): melhor sobrar que faltar
-    folgaCm: 10,    // centímetros somados em cada medida da peça (espaço da embalagem)
+    folgaCm: 10,    // centímetros somados em cada medida quando a caixa é sob medida (espaço da embalagem)
     real: false,
   };
   const num = (v) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : NaN; };
@@ -39,6 +40,7 @@
       pacote: { ...PADRAO.pacote, ...f.pacote },
       folgaPeso: f.folgaPeso === "" || f.folgaPeso == null || !(num(f.folgaPeso) >= 0) ? PADRAO.folgaPeso : num(f.folgaPeso),
       folgaCm: f.folgaCm === "" || f.folgaCm == null || !(num(f.folgaCm) >= 0) ? PADRAO.folgaCm : num(f.folgaCm),
+      caixas: Array.isArray(f.caixas) ? f.caixas.filter(medidasCaixa) : [],
       tabela,
     };
   }
@@ -82,52 +84,125 @@
     return [{ id: "tabela-" + reg.id, nome: "Envio pelos Correios", valor: num(linha.valor), prazo: textoPrazo(0, linha.prazo), estimado: true }];
   }
 
-  // Caixa do pedido (um volume só):
-  // - peça com medidas no catálogo: medidas + folga (padrão 10 cm) em cada medida; com mais de 1 unidade,
-  //   empilha pela menor medida; peso = peso da peça × quantidade + folga de peso;
-  // - peça sem medidas: caixa padrão da aba Loja (peso × quantidade + folga de peso).
-  // Respeita o mínimo dos Correios (16 × 11 × 2 cm).
-  function caixa(cfg, peca, quantidade) {
+  // ---------- Caixa do pedido (um volume só) ----------
+  // 1. Com caixas cadastradas na aba Loja: a menor em que tudo cabe de verdade (testa posições e rotações).
+  // 2. Sem caixa cadastrada, ou se nenhuma servir: caixa sob medida, com as peças empilhadas e a folga uma vez só.
+  // Peça sem medidas entra como o "pacote padrão". Peso = peças + folga de peso.
+  const MAX_VOLUMES = 100; // acima disso, peças iguais são juntadas em pilhas para a conta não pesar
+  const PAREDE = 1;        // a caixa é cadastrada por dentro; os Correios medem por fora
+  const LADO_MAX = 100;    // maior lado aceito, medido por fora
+  const crescente = (a, b) => a - b;
+
+  function lerLinha(cfg, peca, quantidade) {
     const c = peca?.caracteristicas || {};
     const p = cfg.pacote;
-    const qtd = Math.max(1, Math.min(50, Math.round(num(quantidade)) || 1));
-    const folga = num(cfg.folgaCm) >= 0 ? num(cfg.folgaCm) : 10;
+    const qtd = Math.max(1, Math.min(10000, Math.round(num(quantidade)) || 1));
     const temMedidas = num(c.largura) > 0 && num(c.altura) > 0;
-    let medidas;
-    if (temMedidas) {
-      const m = [num(c.largura), num(c.altura), num(c.profundidade) > 0 ? num(c.profundidade) : num(c.largura)].sort((a, b) => a - b);
-      m[0] = m[0] * qtd; // empilha as unidades pela menor medida
-      medidas = m.map((x) => x + folga);
-    } else {
-      medidas = [num(p.altura), num(p.largura), num(p.comprimento)].map((x) => (x > 0 ? x : 12));
-      if (qtd > 1) medidas[0] = medidas[0] * Math.min(qtd, 4);
-    }
-    const [altura, largura, comprimento] = medidas.sort((a, b) => a - b);
-    const pesoBase = num(c.peso) > 0 ? num(c.peso) * qtd : (num(p.peso) > 0 ? num(p.peso) : 300) * qtd;
+    const medidas = temMedidas
+      ? [num(c.largura), num(c.altura), num(c.profundidade) > 0 ? num(c.profundidade) : num(c.largura)]
+      : [num(p.altura), num(p.largura), num(p.comprimento)].map((x) => (x > 0 ? x : 12));
     return {
-      altura: Math.min(100, Math.max(2, Math.ceil(altura))),
-      largura: Math.min(100, Math.max(11, Math.ceil(largura))),
-      comprimento: Math.min(100, Math.max(16, Math.ceil(comprimento))),
-      peso: Math.round(pesoBase + (num(cfg.folgaPeso) >= 0 ? num(cfg.folgaPeso) : 100)),
+      temMedidas,
+      medidas: medidas.sort(crescente),
+      copias: temMedidas ? qtd : Math.min(qtd, 4), // sem medida, várias unidades costumam dividir o mesmo pacote
+      peso: (num(c.peso) > 0 ? num(c.peso) : num(p.peso) > 0 ? num(p.peso) : 300) * qtd,
       valor: Math.max(20, (num(peca?.preco) || 0) * qtd),
-      origem: temMedidas ? "peca" : "padrao",
     };
   }
-  // Carrinho com várias peças numa caixa só: empilha as alturas, usa a maior largura e o maior comprimento
-  // e soma os pesos (a folga de peso entra uma vez só). `lista`: [{ peca, quantidade }]
+
+  // Volumes para encaixar: cada peça ganha até 1 cm de proteção de cada lado (peça fina ganha menos)
+  function volumes(linhas) {
+    const total = linhas.reduce((s, l) => s + l.copias, 0);
+    const porPilha = Math.max(1, Math.ceil(total / MAX_VOLUMES));
+    const lista = [];
+    for (const l of linhas) {
+      const [a, b, c] = l.temMedidas ? l.medidas.map((m) => m + Math.min(2, m)) : l.medidas;
+      for (let falta = l.copias; falta > 0; falta -= porPilha) lista.push([a * Math.min(porPilha, falta), b, c].sort(crescente));
+    }
+    return lista;
+  }
+
+  // Cabe tudo? Tenta colocar as peças em três ordens: por volume, pelo lado maior e pela base.
+  // Não testa todas as combinações, então um encaixe muito justo pode ficar de fora (e a caixa sai maior, nunca menor).
+  const ORDENS = [(m) => m[0] * m[1] * m[2], (m) => m[2], (m) => m[1] * m[2]];
+  const cabe = (itens, dentro) => ORDENS.some((peso) => encaixa([...itens].sort((x, y) => peso(y) - peso(x)), dentro));
+
+  // Coloca cada peça, na ordem recebida, no canto livre mais baixo
+  function encaixa(itens, dentro) {
+    const E = 1e-6;
+    const vol = (m) => m[0] * m[1] * m[2];
+    if (itens.reduce((s, m) => s + vol(m), 0) > vol(dentro) + E) return false;
+    const postos = [];
+    let cantos = [[0, 0, 0]];
+    for (const [a, b, c] of itens) {
+      const giros = [[c, b, a], [b, c, a], [c, a, b], [a, c, b], [b, a, c], [a, b, c]];
+      let achou = null;
+      for (const pt of cantos) {
+        achou = giros.find((g) =>
+          g.every((m, i) => pt[i] + m <= dentro[i] + E) &&
+          !postos.some((o) => g.every((m, i) => pt[i] < o.pt[i] + o.g[i] - E && o.pt[i] < pt[i] + m - E)));
+        if (achou) { postos.push({ pt, g: achou }); break; }
+      }
+      if (!achou) return false;
+      const { pt, g } = postos.at(-1);
+      cantos = cantos.filter((x) => x !== pt);
+      for (let i = 0; i < 3; i++) cantos.push(pt.map((v, k) => (k === i ? v + g[i] : v)));
+      cantos.sort((x, y) => x[2] - y[2] || x[1] - y[1] || x[0] - y[0]);
+    }
+    return true;
+  }
+
+  // Medidas de uma caixa cadastrada, da maior para a menor; null se faltar medida ou passar do limite dos Correios
+  function medidasCaixa(c) {
+    const m = [num(c?.comprimento), num(c?.largura), num(c?.altura)];
+    return m.every((x) => x > 0 && x + PAREDE <= LADO_MAX) ? m.sort((a, b) => b - a) : null;
+  }
+  function escolherCaixa(cfg, linhas) {
+    const opcoes = (cfg.caixas || [])
+      .map((c) => ({ nome: c.nome, m: medidasCaixa(c) }))
+      .filter((c) => c.m)
+      .sort((a, b) => a.m[0] * a.m[1] * a.m[2] - b.m[0] * b.m[1] * b.m[2]);
+    if (!opcoes.length) return null;
+    const itens = volumes(linhas);
+    return opcoes.find((c) => cabe(itens, c.m)) || null;
+  }
+
+  // Caixa sob medida: empilha tudo pela menor medida, usa a maior largura e o maior comprimento
+  function sobMedida(cfg, linhas) {
+    const folga = num(cfg.folgaCm) >= 0 ? num(cfg.folgaCm) : 10;
+    const grupos = linhas.map((l) => {
+      const [a, b, c] = l.medidas;
+      return { m: [a * l.copias, b, c].sort(crescente), folga: l.temMedidas ? folga : 0 }; // o pacote padrão já é a caixa pronta
+    });
+    return [
+      grupos.reduce((s, g) => s + g.m[0], 0) + Math.max(...grupos.map((g) => g.folga)),
+      Math.max(...grupos.map((g) => g.m[1] + g.folga)),
+      Math.max(...grupos.map((g) => g.m[2] + g.folga)),
+    ];
+  }
+
+  // `lista`: [{ peca, quantidade }]. Respeita o mínimo dos Correios (16 × 11 × 2 cm).
   function caixaVarios(cfg, lista) {
-    const cx = lista.map(({ peca, quantidade }) => caixa(cfg, peca, quantidade));
-    if (cx.length === 1) return cx[0];
-    const folga = num(cfg.folgaPeso) >= 0 ? num(cfg.folgaPeso) : 100;
+    const linhas = lista.map(({ peca, quantidade }) => lerLinha(cfg, peca, quantidade));
+    const pronta = escolherCaixa(cfg, linhas);
+    const [altura, largura, comprimento] = (pronta ? pronta.m.map((x) => x + PAREDE) : sobMedida(cfg, linhas)).sort(crescente);
+    const folgaPeso = num(cfg.folgaPeso) >= 0 ? num(cfg.folgaPeso) : 100;
     return {
-      altura: Math.min(100, cx.reduce((s, c) => s + c.altura, 0)),
-      largura: Math.max(...cx.map((c) => c.largura)),
-      comprimento: Math.max(...cx.map((c) => c.comprimento)),
-      peso: Math.round(cx.reduce((s, c) => s + c.peso, 0) - folga * (cx.length - 1)),
-      valor: cx.reduce((s, c) => s + c.valor, 0),
-      origem: cx.every((c) => c.origem === "peca") ? "peca" : "padrao",
+      altura: Math.min(LADO_MAX, Math.max(2, Math.ceil(altura))),
+      largura: Math.min(LADO_MAX, Math.max(11, Math.ceil(largura))),
+      comprimento: Math.min(LADO_MAX, Math.max(16, Math.ceil(comprimento))),
+      peso: Math.round(linhas.reduce((s, l) => s + l.peso, 0) + folgaPeso),
+      valor: linhas.reduce((s, l) => s + l.valor, 0),
+      origem: linhas.every((l) => l.temMedidas) ? "peca" : "padrao",
+      nomeCaixa: pronta ? pronta.nome || `${pronta.m.map((x) => String(x).replace(".", ",")).join(" × ")} cm` : "",
+      nenhumaServe: !pronta && (cfg.caixas || []).some(medidasCaixa),
     };
   }
+  const caixa = (cfg, peca, quantidade) => caixaVarios(cfg, [{ peca, quantidade }]);
+
+  // Peso que as transportadoras e o Mercado Livre cobram, em kg: o maior entre o real e o cubado
+  const pesoCobrado = (cx) => Math.max(cx.peso / 1000, (cx.altura * cx.largura * cx.comprimento) / 6000);
+
   // Formato que o Melhor Envio espera (um produto = a caixa inteira)
   function produtos(cfg, peca, quantidade, lista) {
     const cx = lista?.length ? caixaVarios(cfg, lista) : caixa(cfg, peca, quantidade);
@@ -169,5 +244,5 @@
 
   const descreverOpcao = (o) => `${o.nome} – ${o.valor > 0 ? brl(o.valor) : "grátis"}${o.prazo ? `, ${o.prazo}` : ""}`;
 
-  raiz.HPR_FRETE = { REGIOES, PADRAO, config, buscarCep, simular, caixa, caixaVarios, produtos, cotarReal, formatarCep, textoPrazo, descreverOpcao, num };
+  raiz.HPR_FRETE = { REGIOES, PADRAO, config, buscarCep, simular, caixa, caixaVarios, medidasCaixa, pesoCobrado, produtos, cotarReal, formatarCep, textoPrazo, descreverOpcao, num };
 })(window);

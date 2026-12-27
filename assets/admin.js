@@ -233,7 +233,7 @@
         lerAjuste("ia").catch(() => null),
         db.from("pecas").select("*").order("ordem").then(({ data, error }) => { if (error) throw error; return data; }),
       ]), 20000, "o banco demorou para responder");
-      estado.config = P.mesclar(P.CONFIG_PADRAO, config || {});
+      estado.config = P.mesclar(P.CONFIG_PADRAO, P.atualizarTaxas(config));
       estado.site = site || {};
       estado.ia = ia || {};
       estado.pecas = (pecas || []).map(deLinhaPeca);
@@ -882,9 +882,17 @@
     }
   }
 
+  // Peso cobrado (kg) para enviar uma unidade, pela caixa que o site usaria
+  function pesoEnvio(p) {
+    const F = window.HPR_FRETE;
+    const c = lerCaracteristicas();
+    const gramas = P.num(p.gramas) / Math.max(1, P.num(p.pecasPorImpressao, 1));
+    return F.pesoCobrado(F.caixa(F.config(estado.site), { caracteristicas: { ...c, peso: c.peso || gramas } }, 1));
+  }
+
   function calcular() {
     const p = lerFormulario();
-    const r = P.precificar(p, estado.config);
+    const r = P.precificar({ ...p, pesoEnvio: pesoEnvio(p) }, estado.config);
     $("#r-custo").textContent = brl(r.custo.total);
 
     const itens = Object.entries(r.custo.itens).filter(([, v]) => v > 0.004);
@@ -894,7 +902,7 @@
       itens.map(([k, v]) => `<dt style="--cor:${COR_ITENS[k][1]}">${COR_ITENS[k][0]}</dt><dd>${brl(v)}</dd>`).join("");
 
     $("#r-canais").innerHTML = Object.values(r.canais)
-      .map((c) => `<tr><td>${esc(c.nome)}</td><td class="destaque">${brl(c.sugerido)}</td><td>${brl(c.recebe)}</td><td class="${c.lucro < 0 ? "neg" : "pos"}">${brl(c.lucro)}</td></tr>`)
+      .map((c) => `<tr><td>${esc(c.nome)}${c.envio > 0 ? `<small class="canal-envio">envio de ${brl(c.envio)} por sua conta</small>` : ""}</td><td class="destaque">${brl(c.sugerido)}</td><td>${brl(c.recebe)}</td><td class="${c.lucro < 0 ? "neg" : "pos"}">${brl(c.lucro)}</td></tr>`)
       .join("");
     $("#r-minimo").textContent = Number.isFinite(r.canais.direta.minimo) ? `Abaixo de ${brl(r.canais.direta.minimo)} na venda direta vocês têm prejuízo. Margem usada: ${r.margem}%.` : "Margem + taxas passam de 100%. Diminua a margem.";
 
@@ -1311,8 +1319,26 @@
     const g = P.num(estado.config.filamento.precoRolo) / Math.max(1, P.num(estado.config.filamento.pesoRolo, 1000));
     $("#c-preco-grama").textContent = `Cada grama sai por ${brl(g)}.`;
   }
+  // Só para consulta: a tabela é do Mercado Livre e muda junto com o site
+  function tabelaEnvioML() {
+    const { precoAte, linhas } = P.ENVIO_ML;
+    const n = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+    const cab = precoAte.map((ate, i) => `<th class="num">${ate == null ? `${Math.round(precoAte[i - 1])} ou mais` : `até ${n(ate)}`}</th>`).join("");
+    const corpo = linhas.map(([ate, ...v]) => `<tr><th>até ${ate.toLocaleString("pt-BR")} kg</th>${v.map((x) => `<td class="num">${n(x)}</td>`).join("")}</tr>`).join("");
+    return `<p class="dica">O Mercado Livre não cobra mais tarifa fixa. Cada venda paga um custo de envio, que depende do preço e do peso da caixa. O site calcula sozinho pelas medidas e pelo peso de cada peça.</p>
+      <details class="ajuda"><summary>Ver a tabela de envio do Mercado Livre</summary>
+        <div class="rolar"><table class="tabela-envio"><thead><tr><th>Preço (R$)</th>${cab}</tr></thead><tbody>${corpo}</tbody></table></div>
+        <p>Vale para produto novo, com reputação verde ou sem reputação. Abaixo de R$ 19, o custo é no máximo metade do preço.</p>
+      </details>`;
+  }
   function desenharFaixas() {
-    const html = ["shopee", "mercadolivre"]
+    const antigas = P.taxasAntigas(estado.config);
+    const nomes = [antigas.shopee && "da Shopee", antigas.mercadolivre && "do Mercado Livre"].filter(Boolean).join(" e ");
+    const aviso = nomes ? `<div class="aviso-fotos">
+        <p><b>As taxas ${nomes} mudaram.</b> Vocês tinham ajustado os valores à mão, então deixei como estava.</p>
+        <button class="botao botao-principal botao-pequeno" type="button" id="usar-taxas-atuais">Usar as taxas atuais</button>
+      </div>` : "";
+    const html = aviso + ["shopee", "mercadolivre"]
       .map((id) => {
         const c = estado.config.canais[id];
         const faixas = c.faixas
@@ -1322,9 +1348,9 @@
             <label class="campo">Tarifa fixa (R$)<input type="number" step="0.01" data-c="canais.${id}.faixas.${i}.fixo" value="${f.fixo}"></label>
           </div>`)
           .join("");
-        const frete = id === "mercadolivre"
-          ? `<div class="faixa"><label class="campo">Frete grátis a partir de (R$)<input type="number" step="0.01" data-c="canais.mercadolivre.freteAcimaDe" value="${c.freteAcimaDe ?? ""}"></label><label class="campo">Custo médio do frete (R$)<input type="number" step="0.01" data-c="canais.mercadolivre.freteValor" value="${c.freteValor ?? 0}"></label></div>`
-          : "";
+        const frete = id !== "mercadolivre" ? ""
+          : c.envioPorPeso ? tabelaEnvioML()
+          : `<div class="faixa"><label class="campo">Frete grátis a partir de (R$)<input type="number" step="0.01" data-c="canais.mercadolivre.freteAcimaDe" value="${c.freteAcimaDe ?? ""}"></label><label class="campo">Custo médio do frete (R$)<input type="number" step="0.01" data-c="canais.mercadolivre.freteValor" value="${c.freteValor ?? 0}"></label></div>`;
         return `<div class="canal-faixas"><h3>${esc(c.nome)}</h3>${faixas}${frete}</div>`;
       })
       .join("");
@@ -1341,6 +1367,12 @@
       if (kw) { estado.config.impressora.consumoKw = Number(kw); $('[data-c="impressora.consumoKw"]').value = kw; }
     }
     atualizarPrecoGrama();
+  });
+  $("#c-faixas").addEventListener("click", (e) => {
+    if (!e.target.closest("#usar-taxas-atuais")) return;
+    P.usarTaxasAtuais(estado.config);
+    desenharFaixas();
+    avisar("Taxas trocadas. Toque em Salvar custos para guardar.");
   });
   $("#salvar-custos").addEventListener("click", async () => {
     try {

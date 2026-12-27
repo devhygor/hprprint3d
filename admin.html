@@ -16,11 +16,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,600;0,700;0,800;1,800;1,900&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/tokens.css?v=202611271322">
-  <link rel="stylesheet" href="assets/style.css?v=202611271322">
-  <link rel="stylesheet" href="assets/comum.css?v=202611271322">
-  <link rel="stylesheet" href="assets/admin.css?v=202611271322">
-  <script src="assets/movimento.js?v=202611271322"></script>
+  <link rel="stylesheet" href="assets/tokens.css?v=202612271623">
+  <link rel="stylesheet" href="assets/style.css?v=202612271623">
+  <link rel="stylesheet" href="assets/comum.css?v=202612271623">
+  <link rel="stylesheet" href="assets/admin.css?v=202612271623">
+  <script src="assets/movimento.js?v=202612271623"></script>
 </head>
 <body>
   <header class="topo">
@@ -708,7 +708,7 @@
         </fieldset>
         <fieldset class="painel largo">
           <legend>Taxas dos marketplaces</legend>
-          <p class="dica">Valores de 2026. As plataformas mudam as taxas com frequência, então confira no painel de vendedor.</p>
+          <p class="dica">Valores conferidos em dezembro de 2026, em sites que acompanham as taxas. As plataformas mudam com frequência, então confira no painel de vendedor.</p>
           <div id="c-faixas"></div>
         </fieldset>
       </form>
@@ -755,7 +755,12 @@
         <p class="rotulo">Tabela de envio pelos Correios (estimativa por região)</p>
         <div class="tabela-frete" id="lf-tabela"></div>
         <p class="dica">Deixe em branco a região que vocês preferem combinar pelo WhatsApp. Dica: simule um envio de uma peça típica no site dos Correios ou do Melhor Envio para cada região e coloque o valor aqui.</p>
-        <p class="rotulo">Caixa padrão (quando a peça não tem medidas cadastradas)</p>
+        <p class="rotulo">Caixas que vocês usam (medidas de dentro, em cm)</p>
+        <ul class="cx-lista" id="lf-caixas"></ul>
+        <p class="dica" id="lf-sem-caixas">Nenhuma caixa cadastrada. Enquanto isso, o frete usa uma caixa sob medida para cada pedido, que pode não existir de verdade.</p>
+        <div class="acoes"><button class="botao botao-contorno botao-pequeno" type="button" id="lf-add-caixa">Adicionar caixa</button></div>
+        <p class="dica">O site escolhe a menor caixa em que o pedido inteiro cabe, já com até 1 cm de proteção em volta de cada peça. No envio, soma 1 cm em cada medida, porque os Correios medem por fora. Dica: caixa com mais de 30 litros por fora (como 40 × 30 × 25) paga pelo volume, mesmo leve; prefira uma um pouco menor quando der.</p>
+        <p class="rotulo">Pacote padrão (quando a peça não tem medidas cadastradas)</p>
         <div class="quatro">
           <label class="campo">Largura (cm)<input id="lf-larg" type="number" min="1" inputmode="numeric"></label>
           <label class="campo">Altura (cm)<input id="lf-alt" type="number" min="1" inputmode="numeric"></label>
@@ -764,9 +769,9 @@
         </div>
         <div class="duas">
           <label class="campo">Folga de peso (g)<input id="lf-folga-peso" type="number" min="0" inputmode="numeric" placeholder="100"></label>
-          <label class="campo">Folga em cada medida (cm)<input id="lf-folga-cm" type="number" min="0" inputmode="numeric" placeholder="10"></label>
+          <label class="campo">Folga na caixa sob medida (cm)<input id="lf-folga-cm" type="number" min="0" inputmode="numeric" placeholder="10"></label>
         </div>
-        <p class="dica">Como a caixa é calculada: medidas da peça (cadastradas em Características) + a folga em cada lado; com mais de uma unidade, as peças são empilhadas. Peso = peso da peça × quantidade + a folga de peso, para o frete nunca sair abaixo do real. Peça sem medidas usa a caixa padrão acima.</p>
+        <p class="dica">Sem caixa cadastrada, ou quando nenhuma serve, a caixa é sob medida: peças empilhadas (medidas cadastradas em Características) + a folga em cada medida, uma vez só para o pedido inteiro. Peso = peso das peças + a folga de peso.</p>
         <label class="marcar"><input id="lf-real" type="checkbox"> Usar o preço real do Melhor Envio (PAC, SEDEX, Jadlog, Loggi…)</label>
         <details class="ajuda">
           <summary>Como ligar o Melhor Envio (grátis)</summary>
@@ -829,19 +834,19 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="assets/supabase-config.js?v=202611271322"></script>
+  <script src="assets/supabase-config.js?v=202612271623"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="assets/modelo3mf.js?v=202611271322"></script>
-  <script src="assets/precificador.js?v=202611271322"></script>
-  <script src="assets/admin.js?v=202611271322"></script>
-  <script src="assets/rastreio.js?v=202611271322"></script>
-  <script src="assets/frete.js?v=202611271322"></script>
-  <script src="assets/email.js?v=202611271322"></script>
-  <script src="assets/itens.js?v=202611271322"></script>
-  <script src="assets/pedidos.js?v=202611271322"></script>
-  <script src="assets/financeiro.js?v=202611271322"></script>
-  <script src="assets/acessos.js?v=202611271322"></script>
-  <script src="assets/frete-admin.js?v=202611271322"></script>
-  <script src="assets/cadastro-etapas.js?v=202611271322"></script>
+  <script src="assets/modelo3mf.js?v=202612271623"></script>
+  <script src="assets/precificador.js?v=202612271623"></script>
+  <script src="assets/admin.js?v=202612271623"></script>
+  <script src="assets/rastreio.js?v=202612271623"></script>
+  <script src="assets/frete.js?v=202612271623"></script>
+  <script src="assets/email.js?v=202612271623"></script>
+  <script src="assets/itens.js?v=202612271623"></script>
+  <script src="assets/pedidos.js?v=202612271623"></script>
+  <script src="assets/financeiro.js?v=202612271623"></script>
+  <script src="assets/acessos.js?v=202612271623"></script>
+  <script src="assets/frete-admin.js?v=202612271623"></script>
+  <script src="assets/cadastro-etapas.js?v=202612271623"></script>
 </body>
 </html>
