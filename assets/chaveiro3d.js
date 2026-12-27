@@ -4,9 +4,9 @@
 // Precisa do JSZip na página; as outras bibliotecas só são baixadas na primeira vez que alguém gera um arquivo.
 (function (raiz) {
   const BIBLIOTECAS = [
-    ["opentype", "https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"],
-    ["ClipperLib", "https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"],
-    ["earcut", "https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js"],
+    ["opentype", "assets/lib/opentype-1.3.4.min.js"],
+    ["ClipperLib", "assets/lib/clipper-6.4.2.js"],
+    ["earcut", "assets/lib/earcut-2.2.4.min.js"],
   ];
   // Alturas em mm, múltiplas da camada de 0,2. A cor muda numa altura só: sem AMS, dá para trocar o filamento à mão ali.
   const ALTURA_BASE = 2.4;
