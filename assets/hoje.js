@@ -59,6 +59,13 @@
     return link ? `<a class="botao botao-contorno botao-pequeno" href="${esc(link)}" target="_blank" rel="noopener">Ver rastreio</a>` : abrir("Colocar rastreio", "o-rastreio");
   }
 
+  // Chaveiros com nome que ainda faltam imprimir: o arquivo sai pronto daqui
+  function arquivosDe(p) {
+    if (!["aprovado", "imprimindo"].includes(p.status)) return "";
+    const its = H.lista(p).map((i, k) => [i, k]).filter(([i]) => i.personalizacao && i.feito < i.qtd);
+    return its.slice(0, 3).map(([i, k]) => Ped.botoesChaveiro(i, k, p.id, { rotulo: its.length > 1 ? `Baixar 3MF: ${i.personalizacao.nome}` : "Baixar 3MF" })).join("");
+  }
+
   function cartao(p, hoje) {
     const its = itensDe(p);
     const foto = its.map((i) => i.foto || pecaDe(i.id)?.foto).find(Boolean);
@@ -76,6 +83,7 @@
       </p>
       ${p.externo?.problema ? `<p class="hoje-problema">${esc(p.externo.problema)}</p>` : ""}
       ${["aprovado", "imprimindo"].includes(p.status) && g.total ? `<div class="hoje-progresso"><span class="barra-prod" role="progressbar" aria-label="Peças prontas" aria-valuemin="0" aria-valuemax="${g.total}" aria-valuenow="${g.feitas}"><i style="width:${g.pct}%"></i></span><b>${g.feitas} de ${g.total}</b></div>` : ""}
+      ${arquivosDe(p)}
       ${acaoDe(p)}
     </article>`;
   }
