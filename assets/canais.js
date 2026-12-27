@@ -56,7 +56,7 @@
       <div class="canais-cabeca">
         ${peca.foto ? `<img src="${esc(H.miniatura(peca.foto))}" alt="">` : ""}
         <div><h2 class="titulo-painel" id="canais-nome">${esc(peca.nome)}</h2>
-          <p class="apoio">${medidas.length > 1 ? `${medidas.join(" × ")} cm. ` : ""}Envio contado como ${conta.peso.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} kg no Mercado Livre.</p></div>
+          <p class="apoio">${medidas.length > 1 ? `${esc(medidas.join(" × "))} cm. ` : ""}Envio contado como ${conta.peso.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} kg no Mercado Livre.</p></div>
         <button class="botao botao-contorno botao-pequeno" type="button" data-canais-editar="${esc(peca.id)}">Editar peça</button>
       </div>
       ${falta ? `<p class="dica alerta">Faltam ${falta} no cadastro: o custo de envio é uma estimativa.</p>` : ""}
