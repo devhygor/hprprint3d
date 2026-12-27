@@ -1,6 +1,6 @@
-// Simulador de frete: usado no formulário de pedido (vitrine) e na aba Loja (Oficina).
+// Simulador de frete: usado no formulário de pedido (vitrine) e em Frete e caixas (Oficina).
 // Dois jeitos de calcular:
-// 1. Tabela por região, com os valores que a loja define na aba Loja (funciona sempre);
+// 1. Tabela por região, com os valores que a loja define na oficina (funciona sempre);
 // 2. Preço real do Melhor Envio (Correios, Jadlog, Loggi...), pela função "frete" do Supabase,
 //    que guarda o token em segredo. Se ela falhar, o site volta para a tabela.
 (function (raiz) {
@@ -85,7 +85,7 @@
   }
 
   // ---------- Caixa do pedido (um volume só) ----------
-  // 1. Com caixas cadastradas na aba Loja: a menor em que tudo cabe de verdade (testa posições e rotações).
+  // 1. Com caixas cadastradas na oficina: a menor em que tudo cabe de verdade (testa posições e rotações).
   // 2. Sem caixa cadastrada, ou se nenhuma servir: caixa sob medida, com as peças empilhadas e a folga uma vez só.
   // Peça sem medidas entra como o "pacote padrão". Peso = peças + folga de peso.
   const MAX_VOLUMES = 100; // acima disso, peças iguais são juntadas em pilhas para a conta não pesar
@@ -200,9 +200,14 @@
   }
   const caixa = (cfg, peca, quantidade) => caixaVarios(cfg, [{ peca, quantidade }]);
 
-  // Peso que as transportadoras e o Mercado Livre cobram, em kg: o maior entre o real e o cubado
+  // Peso que o Mercado Livre cobra, em kg: o maior entre o real e o cubado
   const pesoCobrado = (cx) => Math.max(cx.peso / 1000, (cx.altura * cx.largura * cx.comprimento) / 6000);
 
+  // Correios, Jadlog e Loggi (pelo Melhor Envio): o volume só conta quando passa de 5 kg cubados
+  function pesoTransportadora(cx) {
+    const cubado = (cx.altura * cx.largura * cx.comprimento) / 6000;
+    return cubado > 5 ? Math.max(cubado, cx.peso / 1000) : cx.peso / 1000;
+  }
   // Formato que o Melhor Envio espera (um produto = a caixa inteira)
   function produtos(cfg, peca, quantidade, lista) {
     const cx = lista?.length ? caixaVarios(cfg, lista) : caixa(cfg, peca, quantidade);
@@ -244,5 +249,5 @@
 
   const descreverOpcao = (o) => `${o.nome} – ${o.valor > 0 ? brl(o.valor) : "grátis"}${o.prazo ? `, ${o.prazo}` : ""}`;
 
-  raiz.HPR_FRETE = { REGIOES, PADRAO, config, buscarCep, simular, caixa, caixaVarios, medidasCaixa, pesoCobrado, produtos, cotarReal, formatarCep, textoPrazo, descreverOpcao, num };
+  raiz.HPR_FRETE = { REGIOES, PADRAO, config, buscarCep, simular, caixa, caixaVarios, medidasCaixa, pesoCobrado, pesoTransportadora, produtos, cotarReal, formatarCep, textoPrazo, descreverOpcao, num };
 })(window);

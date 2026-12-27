@@ -10,38 +10,51 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oficina | HPR Print 3D</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#110628">
+  <meta name="theme-color" content="#1c0e3e">
   <link rel="icon" href="img/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="img/logo-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,600;0,700;0,800;1,800;1,900&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/tokens.css?v=202612271623">
-  <link rel="stylesheet" href="assets/style.css?v=202612271623">
-  <link rel="stylesheet" href="assets/comum.css?v=202612271623">
-  <link rel="stylesheet" href="assets/admin.css?v=202612271623">
-  <script src="assets/movimento.js?v=202612271623"></script>
+  <link rel="stylesheet" href="assets/tokens.css?v=202612271658">
+  <link rel="stylesheet" href="assets/style.css?v=202612271658">
+  <link rel="stylesheet" href="assets/comum.css?v=202612271658">
+  <link rel="stylesheet" href="assets/admin.css?v=202612271658">
+  <link rel="stylesheet" href="assets/oficina.css?v=202612271658">
+  <script src="assets/tema.js?v=202612271658"></script>
+  <script src="assets/movimento.js?v=202612271658"></script>
 </head>
 <body>
-  <header class="topo">
-    <div class="envoltorio">
-      <a class="marca" href="./">
-        <img class="marca-carretel" data-logo-fixo src="img/logo-192.png" alt="" width="34" height="34">
-        Oficina
-      </a>
-      <nav aria-label="Seções da oficina" id="abas" hidden>
-        <button class="aba" type="button" data-aba="pedidos" aria-current="page">Pedidos</button>
-        <button class="aba" type="button" data-aba="pecas">Peças</button>
-        <button class="aba" type="button" data-aba="editor">Nova peça</button>
-        <button class="aba" type="button" data-aba="financeiro">Financeiro</button>
-        <button class="aba" type="button" data-aba="acessos">Acessos</button>
-        <button class="aba" type="button" data-aba="custos">Custos</button>
-        <button class="aba" type="button" data-aba="loja">Loja</button>
-      </nav>
-    </div>
+  <header class="lateral">
+    <a class="marca" href="./" title="Abrir a loja">
+      <img class="marca-carretel" data-logo-fixo src="img/logo-192.png" alt="" width="38" height="38">
+      Oficina
+    </a>
+    <nav aria-label="Seções da oficina" id="abas" hidden>
+      <button class="aba" type="button" data-aba="hoje"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span>Hoje</span></button>
+      <button class="aba" type="button" data-aba="pedidos"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Pedidos</span></button>
+      <button class="aba" type="button" data-aba="pecas"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg><span>Peças</span></button>
+      <button class="aba" type="button" data-aba="financeiro"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Financeiro</span></button>
+      <div class="abas-mais" id="abas-mais">
+        <button class="aba" type="button" data-aba="canais"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9l1-5h14l1 5"/><path d="M5 9v11h14V9"/><path d="M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 9"/></svg><span>Canais de venda</span></button>
+        <button class="aba" type="button" data-aba="frete"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="7" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/></svg><span>Frete e caixas</span></button>
+        <button class="aba" type="button" data-aba="custos"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c0-1.4-1.3-2-3-2s-3 .7-3 2.1c0 3 6 1.6 6 4.6 0 1.4-1.3 2.3-3 2.3s-3-.8-3-2.2"/></svg><span>Custos</span></button>
+        <button class="aba" type="button" data-aba="acessos"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Acessos</span></button>
+        <button class="aba" type="button" data-aba="loja"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h10M18 18h2"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg><span>Loja</span></button>
+        <div class="tema" role="group" aria-labelledby="tema-rotulo">
+          <span id="tema-rotulo">Tema</span>
+          <div class="tema-opcoes">
+            <button type="button" data-tema-escolha="auto" aria-pressed="true" title="Segue o tema do aparelho">Auto</button>
+            <button type="button" data-tema-escolha="claro" aria-pressed="false">Claro</button>
+            <button type="button" data-tema-escolha="escuro" aria-pressed="false">Escuro</button>
+          </div>
+        </div>
+      </div>
+      <button class="aba aba-abre-mais" type="button" id="abrir-mais" aria-expanded="false" aria-controls="abas-mais"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Mais</span></button>
+    </nav>
   </header>
 
-  <main class="envoltorio oficina">
+  <main class="oficina">
     <div id="aviso" class="aviso" role="status" hidden></div>
     <div id="aviso-zap" class="aviso-zap" role="dialog" aria-labelledby="aviso-zap-titulo" hidden>
       <p id="aviso-zap-titulo"></p>
@@ -72,6 +85,139 @@
           <button class="botao botao-principal" type="submit">Entrar</button>
         </form>
       </div>
+    </section>
+
+    <!-- Hoje -->
+    <section id="tela-hoje" class="tela" hidden>
+      <div class="secao-cabeca">
+        <h1>Hoje na oficina</h1>
+        <button class="botao botao-contorno" type="button" id="hoje-novo-pedido">+ Novo pedido</button>
+      </div>
+      <div id="hoje-resumo" class="hoje-resumo" role="status"></div>
+      <div id="hoje-canais" class="filtros" role="group" aria-label="Filtrar por canal" hidden></div>
+      <div id="hoje-colunas" class="hoje-colunas"></div>
+      <section class="painel" id="hoje-fila-bloco" aria-labelledby="hoje-fila-titulo" hidden>
+        <h2 class="titulo-painel" id="hoje-fila-titulo">Fila da impressora, por cor</h2>
+        <ul id="hoje-fila" class="hoje-fila"></ul>
+      </section>
+    </section>
+
+    <!-- Canais de venda -->
+    <section id="tela-canais" class="tela" hidden>
+      <div class="secao-cabeca">
+        <div>
+          <h1>Canais de venda</h1>
+          <p class="apoio">Quanto sobra de cada peça no site, no Mercado Livre e na Shopee. Os anúncios ainda são criados em cada canal; use estes preços lá.</p>
+        </div>
+      </div>
+      <div id="canais-peca"></div>
+      <div id="canais-lista"></div>
+    </section>
+
+    <!-- Frete e caixas -->
+    <section id="tela-frete" class="tela" hidden>
+      <div class="secao-cabeca">
+        <div>
+          <h1>Frete e caixas</h1>
+          <p class="apoio">O cliente coloca o CEP no pedido e vê as opções de entrega. Sem o Melhor Envio ligado, o site usa a tabela por região.</p>
+        </div>
+      </div>
+      <div class="frete-grade">
+        <div class="painel campos" id="frete-simulador">
+          <h2 class="titulo-painel">Monte um pedido e veja a caixa</h2>
+          <label class="campo">Colocar uma peça<select id="fs-peca"></select></label>
+          <ul id="fs-itens" class="fs-itens"></ul>
+          <div id="fs-resultado" class="fs-resultado" role="status"></div>
+          <div class="linha-busca" id="fs-cep-linha">
+            <label class="campo">Ver o preço para o CEP<input id="fs-cep" inputmode="numeric" maxlength="9" placeholder="00000-000"></label>
+            <button class="botao botao-contorno" type="button" id="fs-cotar">Calcular</button>
+          </div>
+          <div id="fs-precos"></div>
+        </div>
+        <div class="painel campos">
+          <h2 class="titulo-painel">Caixas que vocês usam</h2>
+          <p class="dica">Medidas de dentro, em centímetros.</p>
+        <ul class="cx-lista" id="lf-caixas"></ul>
+        <p class="dica" id="lf-sem-caixas">Nenhuma caixa cadastrada. Enquanto isso, o frete usa uma caixa sob medida para cada pedido, que pode não existir de verdade.</p>
+        <div class="acoes"><button class="botao botao-contorno botao-pequeno" type="button" id="lf-add-caixa">Adicionar caixa</button></div>
+        <p class="dica">O site escolhe a menor caixa em que o pedido inteiro cabe, já com até 1 cm de proteção em volta de cada peça. No envio, soma 1 cm em cada medida, porque os Correios medem por fora. Dica: caixa com mais de 30 litros por fora (como 40 × 30 × 25) paga pelo volume, mesmo leve; prefira uma um pouco menor quando der.</p>
+        </div>
+        <div class="painel campos">
+          <h2 class="titulo-painel">Retirada e entrega em mãos</h2>
+        <div class="duas">
+          <label class="campo">CEP de onde vocês enviam<input id="lf-cep" inputmode="numeric" maxlength="9" placeholder="00000-000"></label>
+          <label class="campo">Estados com retirada e entrega em mãos<input id="lf-ufs" placeholder="DF, GO"></label>
+        </div>
+        <label class="marcar"><input id="lf-ret" type="checkbox"> Oferecer retirada (grátis)</label>
+        <label class="campo">Texto da retirada<input id="lf-ret-texto" placeholder="Retirar com a gente em Taguatinga"></label>
+        <label class="marcar"><input id="lf-local" type="checkbox"> Oferecer entrega em mãos / motoboy</label>
+        <div class="tres">
+          <label class="campo">Nome<input id="lf-local-texto" placeholder="Entrega em mãos (motoboy)"></label>
+          <label class="campo">Valor (R$)<input id="lf-local-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
+          <label class="campo">Prazo (dias)<input id="lf-local-prazo" type="number" min="0" inputmode="numeric"></label>
+        </div>
+        </div>
+        <div class="painel campos">
+          <h2 class="titulo-painel">Preço real do Melhor Envio</h2>
+        <label class="marcar"><input id="lf-real" type="checkbox"> Usar o preço real do Melhor Envio (PAC, SEDEX, Jadlog, Loggi…)</label>
+        <details class="ajuda">
+          <summary>Como ligar o Melhor Envio (grátis)</summary>
+          <ol>
+            <li>Crie uma conta em <a href="https://melhorenvio.com.br" target="_blank" rel="noopener">melhorenvio.com.br</a>.</li>
+            <li>No painel: <b>Integrações → Permissões de acesso → Gerar novo token</b>. Para cotar e gerar etiquetas, marque: <b>cart-read, cart-write, shipping-calculate, shipping-checkout, shipping-generate, shipping-print, shipping-tracking, orders-read</b> e <b>users-read</b> (para mostrar o saldo). Copie o token.</li>
+            <li>No Supabase: <b>Edge Functions → Secrets</b>, crie <code>MELHOR_ENVIO_TOKEN</code> com o token e <code>MELHOR_ENVIO_EMAIL</code> com o e-mail da loja.</li>
+            <li>Volte aqui, marque a opção acima e toque em <b>Testar cotação</b>.</li>
+          </ol>
+          <p>O token fica só no Supabase, nunca aparece no site. Se o Melhor Envio sair do ar, o site volta sozinho para a tabela.</p>
+          <p>As etiquetas são pagas com o saldo da conta do Melhor Envio: coloque saldo lá (Pix, boleto ou cartão) antes de gerar.</p>
+        </details>
+          <div class="acoes"><button class="botao botao-contorno" type="button" id="lf-testar">Testar cotação</button></div>
+          <div id="lf-teste"></div>
+        </div>
+        <div class="painel campos">
+          <h2 class="titulo-painel">Tabela por região</h2>
+          <p class="dica">Estimativa dos Correios, usada quando o Melhor Envio está desligado ou fora do ar.</p>
+        <div class="tabela-frete" id="lf-tabela"></div>
+        <p class="dica">Deixe em branco a região que vocês preferem combinar pelo WhatsApp. Dica: simule um envio de uma peça típica no site dos Correios ou do Melhor Envio para cada região e coloque o valor aqui.</p>
+        </div>
+        <div class="painel campos">
+          <h2 class="titulo-painel">Remetente das etiquetas</h2>
+        <p class="dica">Vai impresso na etiqueta como quem envia. Fica guardado só para a equipe (não aparece no site).</p>
+        <div class="duas">
+          <label class="campo">Nome<input id="lr-nome" autocomplete="off"></label>
+          <label class="campo">CPF<input id="lr-cpf" inputmode="numeric" autocomplete="off" placeholder="só números"></label>
+          <label class="campo">Telefone<input id="lr-telefone" inputmode="tel" autocomplete="off"></label>
+          <label class="campo">E-mail<input id="lr-email" type="email" autocomplete="off"></label>
+        </div>
+        <div class="tres">
+          <label class="campo">CEP<input id="lr-cep" inputmode="numeric" maxlength="9" autocomplete="off"></label>
+          <label class="campo">Cidade<input id="lr-cidade" autocomplete="off"></label>
+          <label class="campo">UF<input id="lr-uf" maxlength="2" autocomplete="off"></label>
+        </div>
+        <label class="campo">Rua / avenida<input id="lr-endereco" autocomplete="off"></label>
+        <div class="tres">
+          <label class="campo">Número<input id="lr-numero" autocomplete="off"></label>
+          <label class="campo">Complemento<input id="lr-complemento" autocomplete="off"></label>
+          <label class="campo">Bairro<input id="lr-bairro" autocomplete="off"></label>
+        </div>
+        </div>
+        <div class="painel campos">
+          <h2 class="titulo-painel">Pacote padrão e folgas</h2>
+          <p class="dica">O pacote padrão vale para peça sem medidas cadastradas.</p>
+        <div class="quatro">
+          <label class="campo">Largura (cm)<input id="lf-larg" type="number" min="1" inputmode="numeric"></label>
+          <label class="campo">Altura (cm)<input id="lf-alt" type="number" min="1" inputmode="numeric"></label>
+          <label class="campo">Comprimento (cm)<input id="lf-comp" type="number" min="1" inputmode="numeric"></label>
+          <label class="campo">Peso (g)<input id="lf-peso" type="number" min="1" inputmode="numeric"></label>
+        </div>
+        <div class="duas">
+          <label class="campo">Folga de peso (g)<input id="lf-folga-peso" type="number" min="0" inputmode="numeric" placeholder="100"></label>
+          <label class="campo">Folga na caixa sob medida (cm)<input id="lf-folga-cm" type="number" min="0" inputmode="numeric" placeholder="10"></label>
+        </div>
+        <p class="dica">Sem caixa cadastrada, ou quando nenhuma serve, a caixa é sob medida: peças empilhadas (medidas cadastradas em Características) + a folga em cada medida, uma vez só para o pedido inteiro. Peso = peso das peças + a folga de peso.</p>
+        </div>
+      </div>
+      <div class="salvar-fixo"><button class="botao botao-principal" type="button" id="lf-salvar">Salvar frete</button></div>
     </section>
 
     <!-- Pedidos -->
@@ -737,77 +883,7 @@
         </div>
         <p class="dica">Sem data, a faixa conta os dias até o Natal. Com data, mostra "Encomende até dd/mm" e conta até o fim desse dia; depois do prazo, convida para chamar no WhatsApp. O filtro Natal fica em destaque enquanto a faixa estiver no ar.</p>
         <button class="botao botao-principal" type="button" id="salvar-loja">Salvar dados da loja</button>
-        <hr>
-        <h2 class="titulo-painel" id="frete-config">Frete</h2>
-        <p class="dica">O cliente coloca o CEP no pedido e vê as opções de entrega. Sem o Melhor Envio ligado, o site usa a tabela abaixo.</p>
-        <div class="duas">
-          <label class="campo">CEP de onde vocês enviam<input id="lf-cep" inputmode="numeric" maxlength="9" placeholder="00000-000"></label>
-          <label class="campo">Estados com retirada e entrega em mãos<input id="lf-ufs" placeholder="DF, GO"></label>
-        </div>
-        <label class="marcar"><input id="lf-ret" type="checkbox"> Oferecer retirada (grátis)</label>
-        <label class="campo">Texto da retirada<input id="lf-ret-texto" placeholder="Retirar com a gente em Taguatinga"></label>
-        <label class="marcar"><input id="lf-local" type="checkbox"> Oferecer entrega em mãos / motoboy</label>
-        <div class="tres">
-          <label class="campo">Nome<input id="lf-local-texto" placeholder="Entrega em mãos (motoboy)"></label>
-          <label class="campo">Valor (R$)<input id="lf-local-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
-          <label class="campo">Prazo (dias)<input id="lf-local-prazo" type="number" min="0" inputmode="numeric"></label>
-        </div>
-        <p class="rotulo">Tabela de envio pelos Correios (estimativa por região)</p>
-        <div class="tabela-frete" id="lf-tabela"></div>
-        <p class="dica">Deixe em branco a região que vocês preferem combinar pelo WhatsApp. Dica: simule um envio de uma peça típica no site dos Correios ou do Melhor Envio para cada região e coloque o valor aqui.</p>
-        <p class="rotulo">Caixas que vocês usam (medidas de dentro, em cm)</p>
-        <ul class="cx-lista" id="lf-caixas"></ul>
-        <p class="dica" id="lf-sem-caixas">Nenhuma caixa cadastrada. Enquanto isso, o frete usa uma caixa sob medida para cada pedido, que pode não existir de verdade.</p>
-        <div class="acoes"><button class="botao botao-contorno botao-pequeno" type="button" id="lf-add-caixa">Adicionar caixa</button></div>
-        <p class="dica">O site escolhe a menor caixa em que o pedido inteiro cabe, já com até 1 cm de proteção em volta de cada peça. No envio, soma 1 cm em cada medida, porque os Correios medem por fora. Dica: caixa com mais de 30 litros por fora (como 40 × 30 × 25) paga pelo volume, mesmo leve; prefira uma um pouco menor quando der.</p>
-        <p class="rotulo">Pacote padrão (quando a peça não tem medidas cadastradas)</p>
-        <div class="quatro">
-          <label class="campo">Largura (cm)<input id="lf-larg" type="number" min="1" inputmode="numeric"></label>
-          <label class="campo">Altura (cm)<input id="lf-alt" type="number" min="1" inputmode="numeric"></label>
-          <label class="campo">Comprimento (cm)<input id="lf-comp" type="number" min="1" inputmode="numeric"></label>
-          <label class="campo">Peso (g)<input id="lf-peso" type="number" min="1" inputmode="numeric"></label>
-        </div>
-        <div class="duas">
-          <label class="campo">Folga de peso (g)<input id="lf-folga-peso" type="number" min="0" inputmode="numeric" placeholder="100"></label>
-          <label class="campo">Folga na caixa sob medida (cm)<input id="lf-folga-cm" type="number" min="0" inputmode="numeric" placeholder="10"></label>
-        </div>
-        <p class="dica">Sem caixa cadastrada, ou quando nenhuma serve, a caixa é sob medida: peças empilhadas (medidas cadastradas em Características) + a folga em cada medida, uma vez só para o pedido inteiro. Peso = peso das peças + a folga de peso.</p>
-        <label class="marcar"><input id="lf-real" type="checkbox"> Usar o preço real do Melhor Envio (PAC, SEDEX, Jadlog, Loggi…)</label>
-        <details class="ajuda">
-          <summary>Como ligar o Melhor Envio (grátis)</summary>
-          <ol>
-            <li>Crie uma conta em <a href="https://melhorenvio.com.br" target="_blank" rel="noopener">melhorenvio.com.br</a>.</li>
-            <li>No painel: <b>Integrações → Permissões de acesso → Gerar novo token</b>. Para cotar e gerar etiquetas, marque: <b>cart-read, cart-write, shipping-calculate, shipping-checkout, shipping-generate, shipping-print, shipping-tracking, orders-read</b> e <b>users-read</b> (para mostrar o saldo). Copie o token.</li>
-            <li>No Supabase: <b>Edge Functions → Secrets</b>, crie <code>MELHOR_ENVIO_TOKEN</code> com o token e <code>MELHOR_ENVIO_EMAIL</code> com o e-mail da loja.</li>
-            <li>Volte aqui, marque a opção acima e toque em <b>Testar cotação</b>.</li>
-          </ol>
-          <p>O token fica só no Supabase, nunca aparece no site. Se o Melhor Envio sair do ar, o site volta sozinho para a tabela.</p>
-          <p>As etiquetas são pagas com o saldo da conta do Melhor Envio: coloque saldo lá (Pix, boleto ou cartão) antes de gerar.</p>
-        </details>
-        <h3 class="subtitulo-painel">Remetente das etiquetas</h3>
-        <p class="dica">Vai impresso na etiqueta como quem envia. Fica guardado só para a equipe (não aparece no site).</p>
-        <div class="duas">
-          <label class="campo">Nome<input id="lr-nome" autocomplete="off"></label>
-          <label class="campo">CPF<input id="lr-cpf" inputmode="numeric" autocomplete="off" placeholder="só números"></label>
-          <label class="campo">Telefone<input id="lr-telefone" inputmode="tel" autocomplete="off"></label>
-          <label class="campo">E-mail<input id="lr-email" type="email" autocomplete="off"></label>
-        </div>
-        <div class="tres">
-          <label class="campo">CEP<input id="lr-cep" inputmode="numeric" maxlength="9" autocomplete="off"></label>
-          <label class="campo">Cidade<input id="lr-cidade" autocomplete="off"></label>
-          <label class="campo">UF<input id="lr-uf" maxlength="2" autocomplete="off"></label>
-        </div>
-        <label class="campo">Rua / avenida<input id="lr-endereco" autocomplete="off"></label>
-        <div class="tres">
-          <label class="campo">Número<input id="lr-numero" autocomplete="off"></label>
-          <label class="campo">Complemento<input id="lr-complemento" autocomplete="off"></label>
-          <label class="campo">Bairro<input id="lr-bairro" autocomplete="off"></label>
-        </div>
-        <div class="acoes">
-          <button class="botao botao-principal" type="button" id="lf-salvar">Salvar frete</button>
-          <button class="botao botao-contorno" type="button" id="lf-testar">Testar cotação</button>
-        </div>
-        <div id="lf-teste"></div>
+        <p class="dica">O frete, as caixas e o remetente das etiquetas agora ficam em <button type="button" class="botao-link-inline" data-aba-ir="frete">Frete e caixas</button>.</p>
         <hr>
         <h2 class="titulo-painel">E-mails para clientes (EmailJS)</h2>
         <div class="duas">
@@ -834,19 +910,21 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="assets/supabase-config.js?v=202612271623"></script>
+  <script src="assets/supabase-config.js?v=202612271658"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="assets/modelo3mf.js?v=202612271623"></script>
-  <script src="assets/precificador.js?v=202612271623"></script>
-  <script src="assets/admin.js?v=202612271623"></script>
-  <script src="assets/rastreio.js?v=202612271623"></script>
-  <script src="assets/frete.js?v=202612271623"></script>
-  <script src="assets/email.js?v=202612271623"></script>
-  <script src="assets/itens.js?v=202612271623"></script>
-  <script src="assets/pedidos.js?v=202612271623"></script>
-  <script src="assets/financeiro.js?v=202612271623"></script>
-  <script src="assets/acessos.js?v=202612271623"></script>
-  <script src="assets/frete-admin.js?v=202612271623"></script>
-  <script src="assets/cadastro-etapas.js?v=202612271623"></script>
+  <script src="assets/modelo3mf.js?v=202612271658"></script>
+  <script src="assets/precificador.js?v=202612271658"></script>
+  <script src="assets/admin.js?v=202612271658"></script>
+  <script src="assets/rastreio.js?v=202612271658"></script>
+  <script src="assets/frete.js?v=202612271658"></script>
+  <script src="assets/email.js?v=202612271658"></script>
+  <script src="assets/itens.js?v=202612271658"></script>
+  <script src="assets/pedidos.js?v=202612271658"></script>
+  <script src="assets/hoje.js?v=202612271658"></script>
+  <script src="assets/canais.js?v=202612271658"></script>
+  <script src="assets/financeiro.js?v=202612271658"></script>
+  <script src="assets/acessos.js?v=202612271658"></script>
+  <script src="assets/frete-admin.js?v=202612271658"></script>
+  <script src="assets/cadastro-etapas.js?v=202612271658"></script>
 </body>
 </html>

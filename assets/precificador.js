@@ -227,6 +227,19 @@
     return { taxas, envio, recebe, lucro, margemReal: (lucro / preco) * 100 };
   }
 
+  // Existe preço menor em que sobra mais? Acontece logo depois de uma virada de faixa (R$ 85 na Shopee sobra menos que R$ 79,99).
+  function precoMelhorAbaixo(preco, custo, canal, impostoPct, pesoKg) {
+    const atual = analisar(preco, custo, canal, impostoPct, pesoKg);
+    const viradas = (canal.faixas || []).map((f) => f.ate);
+    if (canal.envioPorPeso) viradas.push(...ENVIO_ML.precoAte);
+    else if (canal.freteAcimaDe) viradas.push(canal.freteAcimaDe - 0.01);
+    return viradas
+      .filter((v) => v != null && v < preco)
+      .map((v) => ({ preco: v, ...analisar(v, custo, canal, impostoPct, pesoKg) }))
+      .filter((a) => a.lucro > atual.lucro + 0.01)
+      .sort((a, b) => b.lucro - a.lucro)[0] || null;
+  }
+
   function precificar(peca, cfg) {
     cfg = mesclar(CONFIG_PADRAO, cfg || {});
     const custo = custoPeca(peca, cfg);
@@ -240,7 +253,7 @@
     return { custo, margem, pesoEnvio, canais };
   }
 
-  const api = { CONFIG_PADRAO, ENVIO_ML, atualizarTaxas, taxasAntigas, usarTaxasAtuais, custoPeca, precificar, analisar, arredondar, mesclar, num };
+  const api = { CONFIG_PADRAO, ENVIO_ML, atualizarTaxas, taxasAntigas, usarTaxasAtuais, custoPeca, precificar, analisar, precoMelhorAbaixo, arredondar, mesclar, num };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Precificador = api;
 })(typeof window !== "undefined" ? window : globalThis);

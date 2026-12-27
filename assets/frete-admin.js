@@ -1,4 +1,4 @@
-// Oficina > Loja > Frete: tabela por região, retirada, entrega em mãos e Melhor Envio.
+// Oficina > Frete e caixas: simulador de pedido, caixas, tabela por região, retirada, entrega em mãos e Melhor Envio.
 (function () {
   const O = window.Oficina;
   const F = window.HPR_FRETE;
@@ -49,6 +49,7 @@
     if (!b) return;
     b.closest("li").remove();
     atualizarCaixas();
+    simularCaixa();
     $("#lf-add-caixa").focus();
   });
 
@@ -75,7 +76,6 @@
       }).join("");
     $("#lf-caixas").innerHTML = "";
     c.caixas.forEach(linhaCaixa);
-    atualizarCaixas();
     $("#lf-larg").value = c.pacote.largura;
     $("#lf-alt").value = c.pacote.altura;
     $("#lf-comp").value = c.pacote.comprimento;
@@ -84,6 +84,8 @@
     $("#lf-folga-cm").value = c.folgaCm;
     $("#lf-real").checked = !!c.real;
     $("#lf-teste").innerHTML = "";
+    atualizarCaixas();
+    montarSimulador();
   }
 
   function ler() {
@@ -148,5 +150,95 @@
     }
   });
 
-  O.ganchos.loja = preencher;
+  // ---------- Simulador: usa o que está na tela, mesmo antes de salvar ----------
+  const H = window.HPR_ITENS;
+  let itens = []; // [{ id, qtd }]
+  const pecaDe = (id) => estado.pecas.find((p) => p.id === id);
+  const paraFrete = () => itens.map((i) => {
+    const p = pecaDe(i.id);
+    return { peca: { id: p.id, preco: p.precoVitrine, caracteristicas: p.caracteristicas }, quantidade: i.qtd };
+  });
+  const cm = (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  const kg = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " kg";
+  function medidasDe(p) {
+    const c = p.caracteristicas || {};
+    const m = [c.largura, c.altura, c.profundidade].filter((x) => F.num(x) > 0).map((x) => cm(F.num(x)));
+    return [m.length > 1 ? m.join(" × ") + " cm" : "sem medidas", F.num(c.peso) > 0 ? `${cm(F.num(c.peso))} g` : "sem peso"].join(", ");
+  }
+
+  function montarSimulador() {
+    itens = itens.filter((i) => pecaDe(i.id));
+    const ordem = [...estado.pecas].sort((a, b) => String(a.nome).localeCompare(b.nome));
+    $("#fs-peca").innerHTML = `<option value="">Escolha…</option>` + ordem.map((p) => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join("");
+    simularCaixa();
+  }
+  function simularCaixa() {
+    $("#fs-precos").innerHTML = "";
+    $("#fs-cep-linha").hidden = !itens.length;
+    $("#fs-itens").innerHTML = itens.map((i) => {
+      const p = pecaDe(i.id);
+      return `<li>
+        ${p.foto ? `<img class="mini" src="${esc(H.miniatura(p.foto))}" alt="" loading="lazy">` : `<span class="mini"></span>`}
+        <span class="fs-nome"><b>${esc(p.nome)}</b><small>${esc(medidasDe(p))}</small></span>
+        <span class="cpi-ctrl">
+          <button type="button" data-fs="${esc(p.id)}|-1" aria-label="Tirar 1: ${esc(p.nome)}">−</button>
+          <b>${i.qtd}</b>
+          <button type="button" data-fs="${esc(p.id)}|1" aria-label="Pôr mais 1: ${esc(p.nome)}">+</button>
+        </span></li>`;
+    }).join("");
+    const alvo = $("#fs-resultado");
+    if (!itens.length) { alvo.innerHTML = `<p class="dica">Escolha uma peça para ver a caixa e o peso cobrado.</p>`; return; }
+    const cx = F.caixaVarios(F.config({ frete: ler() }), paraFrete());
+    const cubado = (cx.altura * cx.largura * cx.comprimento) / 6000;
+    const real = cx.peso / 1000;
+    const cobrado = F.pesoTransportadora(cx);
+    const nome = cx.nomeCaixa ? `Caixa ${cx.nomeCaixa}` : "Caixa sob medida";
+    const porQue = cobrado > real ? `O pacote pesa ${kg(real)}, mas passa de 30 litros e a transportadora cobra pelo volume.`
+      : `O pacote pesa ${kg(real)} com a embalagem${cubado > real ? ` e o volume (${kg(cubado)}) não conta até 5 kg` : ""}.`;
+    const avisos = [
+      cx.nenhumaServe && "Nenhuma caixa cadastrada serve para este pedido.",
+      cx.origem !== "peca" && "Tem peça sem medidas: ela entrou como o pacote padrão.",
+    ].filter(Boolean);
+    alvo.innerHTML = `<p class="fs-caixa"><b>${esc(nome)}</b><span>${cx.comprimento} × ${cx.largura} × ${cx.altura} cm por fora</span></p>
+      <p class="fs-peso">${kg(cobrado)}<small>peso cobrado</small></p>
+      <p class="dica">${porQue}</p>${avisos.map((a) => `<p class="dica alerta">${a}</p>`).join("")}`;
+  }
+  $("#fs-peca").addEventListener("change", (e) => {
+    const id = e.target.value;
+    e.target.value = "";
+    if (!id) return;
+    const ja = itens.find((i) => i.id === id);
+    if (ja) ja.qtd++; else itens.push({ id, qtd: 1 });
+    simularCaixa();
+  });
+  $("#fs-itens").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fs]");
+    if (!b) return;
+    const corte = b.dataset.fs.lastIndexOf("|");
+    const id = b.dataset.fs.slice(0, corte), delta = Number(b.dataset.fs.slice(corte + 1));
+    const it = itens.find((i) => i.id === id);
+    it.qtd = Math.min(999, it.qtd + delta);
+    if (it.qtd < 1) itens = itens.filter((i) => i !== it);
+    simularCaixa();
+    // A lista foi redesenhada: devolve o foco ao mesmo botão (ou à escolha de peça, se ela saiu)
+    ([...document.querySelectorAll("[data-fs]")].find((x) => x.dataset.fs === b.dataset.fs) || $("#fs-peca")).focus();
+  });
+  // Mudou uma caixa, folga ou pacote padrão: refaz a conta
+  $("#tela-frete").addEventListener("input", (e) => {
+    if (e.target.closest("#lf-caixas") || ["lf-larg", "lf-alt", "lf-comp", "lf-peso", "lf-folga-peso", "lf-folga-cm"].includes(e.target.id)) simularCaixa();
+  });
+  $("#fs-cep").addEventListener("input", (e) => (e.target.value = F.formatarCep(e.target.value.replace(/\D/g, "").slice(0, 8))));
+  $("#fs-cotar").addEventListener("click", async () => {
+    const alvo = $("#fs-precos");
+    if ($("#fs-cep").value.replace(/\D/g, "").length !== 8) { avisar("Coloque um CEP com 8 números.", true); $("#fs-cep").focus(); return; }
+    alvo.innerHTML = `<p class="dica">Calculando…</p>`;
+    try {
+      const r = await F.simular({ sb: window.HPR_SUPABASE, site: { frete: ler() }, cep: $("#fs-cep").value, lista: paraFrete() });
+      alvo.innerHTML = `<p class="dica">${esc(r.endereco.cidade)}/${esc(r.endereco.uf)}, ${r.fonte === "real" ? "preço do Melhor Envio" : "tabela por região"}:</p>` + (r.opcoes.length
+        ? `<ul class="lista-teste">${r.opcoes.map((o) => `<li>${esc(o.nome)}: <b>${o.valor > 0 ? brl(o.valor) : "grátis"}</b>${o.prazo ? `, ${esc(o.prazo)}` : ""}</li>`).join("")}</ul>`
+        : `<p class="dica alerta">Sem valor para essa região. Preencha a tabela por região.</p>`);
+    } catch { alvo.innerHTML = `<p class="dica erro">Não encontrei esse CEP.</p>`; }
+  });
+
+  O.ganchos.frete = preencher;
 })();
