@@ -173,7 +173,7 @@
         <span class="barra-prod" role="progressbar" aria-valuemin="0" aria-valuemax="${g.total}" aria-valuenow="${g.feitas}" aria-label="Peças prontas de ${esc(p.id)}"><i style="width:${g.pct}%"></i></span>
       </summary>
       <ul class="cp-itens">${its.map((i, k) => `<li class="${i.feito >= i.qtd ? "pronto" : ""}">
-        <span class="cpi-nome">${esc(i.nome)}${i.cor ? `<small>${esc(i.cor)}</small>` : ""}${i.medida ? `<small class="cp-medida-i">${esc(H.textoMedida(i.medida))}</small>` : ""}</span>
+        <span class="cpi-nome">${esc(i.nome)}${i.cor ? `<small>${esc(i.cor)}</small>` : ""}${i.medida ? `<small class="cp-medida-i">${esc(H.textoMedida(i.medida))}</small>` : ""}${CH3D.ehChaveiro(i) ? `<span class="ch-acoes">${botoesChaveiro(i, k, p.id)}</span>` : ""}</span>
         <span class="cpi-ctrl">
           <button type="button" data-feito="${esc(p.id)}|${k}|-1" ${i.feito <= 0 ? "disabled" : ""} aria-label="Uma a menos: ${esc(i.nome)}">−</button>
           <b>${i.feito}/${i.qtd}</b>
@@ -181,6 +181,65 @@
         </span></li>`).join("")}</ul>
     </details>`;
   }
+
+  // ---------- Chaveiro com nome: arquivo de impressão ----------
+  const CH = window.HPR_CHAVEIRO;
+  const CH3D = window.HPR_CHAVEIRO3D;
+  // Botões do item k. Sem pedidoId, vale o pedido que está aberto no editor (mesmo antes de salvar).
+  function botoesChaveiro(i, k, pedidoId = "", { stl = false, rotulo = "Baixar 3MF" } = {}) {
+    if (!CH3D.ehChaveiro(i)) return "";
+    const b = (acao, texto) => `<button class="botao botao-contorno botao-pequeno" type="button" data-ch3d="${acao}" data-pedido="${esc(pedidoId)}" data-item="${k}">${esc(texto)}</button>`;
+    return b("3mf", rotulo) + (stl ? b("stl", "Baixar STL") : "") + (O.impressora?.adicionar ? b("impressora", "Mandar para a impressora") : "");
+  }
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-ch3d]");
+    if (!b) return;
+    const noEditor = atual;
+    const pedidoAgora = () => (b.dataset.pedido ? estado.pedidos.find((x) => x.id === b.dataset.pedido) : noEditor);
+    let pedido = pedidoAgora();
+    const k = Number(b.dataset.item);
+    let i = H.lista({ itens: pedido?.itens || [] })[k];
+    if (!i) return;
+    if (b.dataset.ch3d === "impressora" && !pedido.id) { avisar("Salve o pedido antes de mandar para a impressora.", true); return; }
+    const acao = b.dataset.ch3d;
+    const texto = b.textContent;
+    b.disabled = true;
+    b.textContent = "Gerando…";
+    try {
+      await CH3D.preparar(i);
+      // A primeira vez baixa o gerador e pode demorar: usa a quantidade de agora, não a de quando clicou
+      pedido = pedidoAgora() || pedido;
+      i = H.lista({ itens: pedido.itens || [] })[k];
+      if (!CH3D.ehChaveiro(i)) throw new Error("esse item mudou. Tente de novo");
+      const falta = i.qtd - i.feito || i.qtd; // tudo pronto: refaz a quantidade inteira
+      const r = await CH3D.gerar(i, { formato: acao === "stl" ? "stl" : "3mf", qtd: falta, pedido: pedido.id || "" });
+      const partes = [];
+      if (acao === "impressora") {
+        await O.impressora.adicionar({ arquivo: r.blob, nome: r.nome, pedidoId: pedido.id || null, item: k, pecaId: i.id, cor: i.cor, quantidade: r.qtd });
+        partes.push(`${r.nome} foi para a impressora.`);
+      } else {
+        const url = URL.createObjectURL(r.blob);
+        const a = Object.assign(document.createElement("a"), { href: url, download: r.nome });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        partes.push(`Baixei ${r.nome}.`);
+      }
+      if (acao === "stl") partes.push("Tem 1 chaveiro, sem cor.");
+      else {
+        partes.push(`${r.qtd > 1 ? `São ${r.qtd} chaveiros` : "É 1 chaveiro"} na mesa.`);
+        if (falta > r.qtd) partes.push(`Cabem ${r.cabem} por mesa e faltam ${falta}: imprima mais de uma vez.`);
+      }
+      if (i.medida) partes.push("A medida personalizada não entra no arquivo: ajuste o tamanho no fatiador.");
+      avisar(partes.join(" "), false, partes.length > 2 ? 9000 : 5000);
+    } catch (err) {
+      avisar("Não consegui gerar o arquivo: " + (err?.message || err) + ".", true, 8000);
+    } finally {
+      b.disabled = false;
+      b.textContent = texto;
+    }
+  });
 
   function desenharLista() {
     desenharFiltros();
@@ -425,6 +484,7 @@
     $("#titulo-pedido").textContent = existente ? `Pedido ${existente.id}` : "Novo pedido";
     $("#o-status").innerHTML = STATUS.map((s) => `<option value="${s.id}">${s.nome}</option>`).join("");
     for (const [k, sel] of Object.entries(CAMPOS)) $(sel).value = atual[k] ?? "";
+    $("#o-lista-cores").replaceChildren(...[...new Set([...estado.pecas.flatMap((p) => p.cores || []), ...CH.CORES].map((c) => c.nome))].map((n) => new Option("", n)));
     $("#o-lista-pecas").innerHTML = estado.pecas.map((p) => `<option value="${esc(p.nome)}">`).join("");
     $("#o-status-colar").className = "dica";
     $("#o-status-colar").textContent = "Opcional. Se o pedido veio pelo formulário do site, cole a mensagem e os campos se preenchem. Pedido de Instagram, Shopee, pessoalmente etc.: preencha direto abaixo.";
@@ -495,6 +555,44 @@
   }
 
   // ---------- Itens do pedido (carrinho) e produção ----------
+  // Chaveiro com nome digitado aqui (pedido do Instagram, WhatsApp...) ou vindo da loja
+  const NOME_CHAVEIRO = "Chaveiro com nome";
+  const corDigitada = (texto) => {
+    const nome = String(texto || "").trim();
+    const achada = [...estado.pecas.flatMap((p) => p.cores || []), ...CH.CORES].find((c) => c.nome.toLowerCase() === nome.toLowerCase());
+    return { nome, hex: achada?.hex || "" };
+  };
+  function camposChaveiro(i, k) {
+    const p = i.personalizacao;
+    if (!p) return "";
+    const campo = (c, rotulo, valor, extra) => `<label class="campo">${rotulo}<input type="text" data-ch="${c}" value="${esc(valor || "")}" ${extra}></label>`;
+    return `<div class="ch-campos">
+      ${campo("nome", "Nome no chaveiro", p.nome, `maxlength="${CH.MAX_LETRAS}" autocomplete="off"`)}
+      <label class="campo">Letra<select data-ch="fonte">${CH.FONTES.map((f) => `<option value="${f.id}" ${f.id === p.fonte ? "selected" : ""}>${esc(f.nome)}</option>`).join("")}</select></label>
+      ${campo("corNome", "Cor do nome", p.corNome?.nome, `maxlength="40" list="o-lista-cores"`)}
+      ${campo("corBase", "Cor da base", p.corBase?.nome, `maxlength="40" list="o-lista-cores"`)}
+    </div>
+    <div class="ch-acoes" data-ch-acoes ${CH3D.ehChaveiro(i) ? "" : "hidden"}>${botoesChaveiro({ personalizacao: { ...p, nome: p.nome || "-" } }, k, "", { stl: true })}
+      <span class="dica">Sem AMS, troque o filamento na altura de ${CH3D.ALTURA_BASE.toLocaleString("pt-BR")} mm: até ali é a base, depois é o nome.</span></div>`;
+  }
+  function mudouChaveiro(el, i) {
+    const p = i.personalizacao;
+    const antes = p.nome;
+    const c = el.dataset.ch;
+    if (c === "nome") p.nome = CH.limpar(el.value);
+    else if (c === "fonte") p.fonte = el.value;
+    else p[c] = corDigitada(el.value);
+    if (c === "nome" && el.value !== p.nome) el.value = p.nome;
+    // O nome e a cor do item acompanham, porque é o que aparece nas listas, no e-mail e no WhatsApp
+    const linha = el.closest("[data-k]");
+    const fim = `: ${antes}`;
+    const inicio = antes && i.nome.endsWith(fim) ? i.nome.slice(0, -fim.length) : i.nome;
+    if (c === "nome") i.nome = p.nome.trim() ? `${inicio || NOME_CHAVEIRO}: ${p.nome}` : inicio;
+    i.cor = CH.textoCor(p);
+    linha.querySelector('[data-campo="nome"]').value = i.nome;
+    linha.querySelector('[data-campo="cor"]').value = i.cor;
+    linha.querySelector("[data-ch-acoes]").hidden = !CH3D.ehChaveiro(i);
+  }
   const pecaPorNome = (nome) => estado.pecas.find((p) => p.nome.toLowerCase() === String(nome).trim().toLowerCase());
   function desenharItens() {
     const its = atual.itens || [];
@@ -529,6 +627,8 @@
             <input type="text" data-med="obs" maxlength="200" value="${esc(i.medida.obs || "")}" placeholder="Observação" aria-label="Observação da medida do item ${k + 1}">
             <span class="med-aviso">Medida diferente muda o custo: ajuste o valor das peças antes de mandar o orçamento.</span>
           </span>` : ""}
+          <label class="med-liga"><input type="checkbox" data-ch-on ${i.personalizacao ? "checked" : ""}> Chaveiro com nome</label>
+          ${camposChaveiro(i, k)}
         </div>
       </div>`;
     }).join("");
@@ -559,6 +659,12 @@
       if (im) { im.medida = { ...(im.medida || {}), [med.dataset.med]: med.value }; atualizarLado(); }
       return;
     }
+    const ch = e.target.closest("[data-ch]");
+    if (ch) {
+      const ic = atual.itens[Number(ch.closest("[data-k]").dataset.k)];
+      if (ic?.personalizacao) { mudouChaveiro(ch, ic); atualizarLado(); }
+      return;
+    }
     const campo = e.target.closest("[data-campo]");
     if (!campo) return;
     const i = atual.itens[Number(campo.closest("[data-k]").dataset.k)];
@@ -579,6 +685,20 @@
   // Ao sair do campo de quantidade, redesenha (o contador "n/total" muda)
   $("#o-itens").addEventListener("change", (e) => {
     if (e.target.closest('[data-campo="qtd"], [data-campo="nome"]')) mexeuNosItens();
+    const chOn = e.target.closest("[data-ch-on]");
+    if (chOn) {
+      const ic = atual.itens[Number(chOn.closest("[data-k]").dataset.k)];
+      if (ic) {
+        const fim = `: ${ic.personalizacao?.nome}`;
+        if (!chOn.checked && ic.nome.endsWith(fim)) ic.nome = ic.nome.slice(0, -fim.length);
+        // Desmarcou: volta a cor que o item tinha antes de virar chaveiro
+        if (chOn.checked) ic.corAntes = ic.cor || "";
+        else if (ic.personalizacao && ic.cor === CH.textoCor(ic.personalizacao)) ic.cor = ic.corAntes || "";
+        ic.personalizacao = chOn.checked ? { tipo: "chaveiro", nome: "", fonte: CH.FONTES[0].id, corBase: corDigitada(""), corNome: corDigitada("") } : null;
+        if (chOn.checked && !ic.nome) ic.nome = NOME_CHAVEIRO;
+        mexeuNosItens();
+      }
+    }
     const on = e.target.closest("[data-med-on]");
     if (on) {
       const im = atual.itens[Number(on.closest("[data-k]").dataset.k)];
@@ -953,6 +1073,6 @@
   $("#o-etiqueta-info").addEventListener("click", (e) => { if (e.target.closest("#o-etiqueta-atualizar")) concluirEtiqueta(); });
 
   O.ganchos.pedidos = abrirPedidos;
-  O.pedidos = { carregar, ouvirMudancas, abrir, mudarProducao, statusDe, contas, hojeLocal, linkRastreio: (p) => window.HPR_RASTREIO.dePedido(p)?.link };
+  O.pedidos = { botoesChaveiro, carregar, ouvirMudancas, abrir, mudarProducao, statusDe, contas, hojeLocal, linkRastreio: (p) => window.HPR_RASTREIO.dePedido(p)?.link };
   O.lerMensagemPedido = lerMensagem; // usado nos testes
 })();
