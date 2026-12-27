@@ -85,14 +85,24 @@
     const doc = new DOMParser().parseFromString(xml, "text/xml");
     if (doc.querySelector("parsererror")) return null;
     const meta = (el, k) => el.querySelector(`metadata[key="${k}"]`)?.getAttribute("value");
-    const mesas = [...doc.querySelectorAll("plate")].map((p) => ({
+    const mesas = [...doc.querySelectorAll("plate")].map((p, i) => ({
+      indice: Number(meta(p, "index")) || i + 1,
       segundos: Number(meta(p, "prediction")) || 0,
       gramas: Number(meta(p, "weight")) || 0,
-      filamentos: [...p.querySelectorAll("filament")].map((f) => ({
+      filamentos: [...p.querySelectorAll("filament")].map((f, k) => ({
+        id: Number(f.getAttribute("id")) || k + 1,
         tipo: f.getAttribute("type") || "", cor: f.getAttribute("color") || "", gramas: Number(f.getAttribute("used_g")) || 0,
       })),
     }));
     return mesas.length ? mesas : null;
+  }
+
+  // Só as mesas já fatiadas (com gcode dentro do arquivo), para a fila da impressora. Vazio se falta fatiar.
+  async function mesasFatiadas(arquivo) {
+    const zip = await raiz.JSZip.loadAsync(await arquivo.arrayBuffer());
+    const info = zip.file("Metadata/slice_info.config");
+    const mesas = info ? lerFatiamento(await info.async("string")) || [] : [];
+    return mesas.filter((m) => zip.file(`Metadata/plate_${m.indice}.gcode`));
   }
 
   async function ler(arquivo) {
@@ -162,5 +172,5 @@
     };
   }
 
-  raiz.HPR_3MF = { ler, lerModelo, compor, caixaConjunto };
+  raiz.HPR_3MF = { ler, mesasFatiadas, lerModelo, compor, caixaConjunto };
 })(typeof window !== "undefined" ? window : globalThis);

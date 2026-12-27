@@ -16,13 +16,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,600;0,700;0,800;1,800;1,900&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/tokens.css?v=202612271732">
-  <link rel="stylesheet" href="assets/style.css?v=202612271732">
-  <link rel="stylesheet" href="assets/comum.css?v=202612271732">
-  <link rel="stylesheet" href="assets/admin.css?v=202612271732">
-  <link rel="stylesheet" href="assets/oficina.css?v=202612271732">
-  <script src="assets/tema.js?v=202612271732"></script>
-  <script src="assets/movimento.js?v=202612271732"></script>
+  <link rel="stylesheet" href="assets/tokens.css?v=202612271753">
+  <link rel="stylesheet" href="assets/style.css?v=202612271753">
+  <link rel="stylesheet" href="assets/comum.css?v=202612271753">
+  <link rel="stylesheet" href="assets/admin.css?v=202612271753">
+  <link rel="stylesheet" href="assets/oficina.css?v=202612271753">
+  <script src="assets/tema.js?v=202612271753"></script>
+  <script src="assets/movimento.js?v=202612271753"></script>
 </head>
 <body>
   <header class="lateral">
@@ -36,6 +36,7 @@
       <button class="aba" type="button" data-aba="pecas"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg><span>Peças</span></button>
       <button class="aba" type="button" data-aba="financeiro"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Financeiro</span></button>
       <div class="abas-mais" id="abas-mais">
+        <button class="aba" type="button" data-aba="impressora"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V3h14v18"/><path d="M5 7h14M12 7v4M10 11h4l-2 3z"/><path d="M9 18h6"/></svg><span>Impressora</span></button>
         <button class="aba" type="button" data-aba="canais"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9l1-5h14l1 5"/><path d="M5 9v11h14V9"/><path d="M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 9"/></svg><span>Canais de venda</span></button>
         <button class="aba" type="button" data-aba="frete"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="7" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/></svg><span>Frete e caixas</span></button>
         <button class="aba" type="button" data-aba="custos"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c0-1.4-1.3-2-3-2s-3 .7-3 2.1c0 3 6 1.6 6 4.6 0 1.4-1.3 2.3-3 2.3s-3-.8-3-2.2"/></svg><span>Custos</span></button>
@@ -97,9 +98,70 @@
       <div id="hoje-canais" class="filtros" role="group" aria-label="Filtrar por canal" hidden></div>
       <div id="hoje-colunas" class="hoje-colunas"></div>
       <section class="painel" id="hoje-fila-bloco" aria-labelledby="hoje-fila-titulo" hidden>
-        <h2 class="titulo-painel" id="hoje-fila-titulo">Fila da impressora, por cor</h2>
+        <div class="titulo-com-acao">
+          <h2 class="titulo-painel" id="hoje-fila-titulo">Falta imprimir, por cor</h2>
+          <button class="botao botao-contorno botao-pequeno" type="button" data-aba-ir="impressora">Abrir a impressora</button>
+        </div>
         <ul id="hoje-fila" class="hoje-fila"></ul>
       </section>
+    </section>
+
+    <!-- Impressora -->
+    <section id="tela-impressora" class="tela" hidden>
+      <div class="secao-cabeca">
+        <h1>Impressora</h1>
+      </div>
+      <fieldset class="imp-modo" id="imp-modo">
+        <legend>Como imprimir</legend>
+        <label><input type="radio" name="imp-modo" value="handy" checked><span><b>Com o Bambu Handy</b>A oficina prepara o arquivo e abre no Bambu Studio. Vocês clicam em imprimir lá.</span></label>
+        <label><input type="radio" name="imp-modo" value="direto"><span><b>Direto pelo site</b>A impressora começa daqui. Precisa do modo desenvolvedor, que desliga o Bambu Handy.</span></label>
+      </fieldset>
+      <section class="painel" id="imp-situacao" aria-live="polite"></section>
+      <section class="painel" aria-labelledby="imp-fila-titulo">
+        <h2 class="titulo-painel" id="imp-fila-titulo">Fila de impressão</h2>
+        <div id="imp-fila"></div>
+      </section>
+      <form class="painel" id="imp-form" aria-labelledby="imp-form-titulo">
+        <h2 class="titulo-painel" id="imp-form-titulo">Colocar na fila</h2>
+        <div class="imp-campos">
+          <label class="campo"><span>Para qual pedido</span><select id="imp-destino"></select></label>
+          <label class="campo"><span>Peças que saem nesta impressão</span><input id="imp-qtd" type="number" min="1" max="999" value="1" inputmode="numeric" required></label>
+        </div>
+        <label class="marcar" id="imp-repetir-campo" hidden><input type="checkbox" id="imp-repetir"> <span id="imp-repetir-texto"></span></label>
+        <label class="campo" id="imp-arquivo-campo"><span>Arquivo 3MF ou STL</span><input id="imp-arquivo" type="file" accept=".3mf,.stl"></label>
+        <p class="dica">Se o arquivo ainda não foi fatiado, o programa do computador fatia com o perfil padrão da A1 (camada de 0,20 mm, PLA).</p>
+        <button class="botao botao-principal" type="submit" id="imp-enviar">Colocar na fila</button>
+      </form>
+      <details class="painel" id="imp-guia">
+        <summary>Como ligar o computador da oficina</summary>
+        <ol>
+          <li>No Supabase, abra Authentication, depois Users, e crie o usuário <b>impressora@hprprint3d.hygor.com.br</b> com uma senha só dele e a opção de confirmar o e-mail marcada.</li>
+          <li>Ainda no Supabase, abra o SQL Editor e rode o arquivo <b>docs/supabase.sql</b> atualizado. Depois rode esta linha, que dá acesso ao usuário que você acabou de criar:
+            <code>insert into public.impressora_agentes select id from auth.users where email = 'impressora@hprprint3d.hygor.com.br';</code></li>
+          <li>No computador que tem o Bambu Studio, instale o <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> e baixe os quatro arquivos para a mesma pasta:
+            <a href="impressora/iniciar.bat" download>iniciar.bat</a>, <a href="impressora/agente.py" download>agente.py</a>, <a href="impressora/bambu.py" download>bambu.py</a> e <a href="impressora/fatiador.py" download>fatiador.py</a>.</li>
+          <li>Abra o <b>iniciar.bat</b> e responda às perguntas. Para continuar com o Bambu Handy, deixe o IP da impressora vazio. Deixe a janela aberta enquanto usar.</li>
+        </ol>
+        <h3>Para imprimir direto pelo site</h3>
+        <ol>
+          <li>Na tela da A1, em Configurações e WLAN, ligue o modo somente LAN, desligue e ligue a impressora, e ligue o modo desenvolvedor. Precisa do firmware 01.05 ou mais novo.</li>
+          <li>Rode <b>iniciar.bat --configurar</b> e preencha o IP, o número de série e o código de acesso, que aparecem na tela dela.</li>
+          <li>Escolha Direto pelo site no começo desta página. Para voltar ao Bambu Handy, desligue os dois modos na impressora; talvez seja preciso conectar a A1 de novo no aplicativo.</li>
+        </ol>
+      </details>
+      <dialog id="imp-dialogo" class="imp-dialogo" aria-labelledby="imp-dialogo-titulo">
+        <form method="dialog">
+          <h2 id="imp-dialogo-titulo"></h2>
+          <p id="imp-dialogo-resumo"></p>
+          <label class="campo" id="imp-mesa-campo"><span>Mesa do arquivo</span><select id="imp-mesa"></select></label>
+          <div id="imp-filamentos"></div>
+          <label class="marcar"><input type="checkbox" id="imp-mesa-vazia"> <span>Olhei a impressora: a mesa está vazia e limpa</span></label>
+          <div class="acoes">
+            <button class="botao botao-contorno" type="button" id="imp-dialogo-fechar">Agora não</button>
+            <button class="botao botao-principal" type="button" id="imp-dialogo-imprimir" disabled>Imprimir agora</button>
+          </div>
+        </form>
+      </dialog>
     </section>
 
     <!-- Canais de venda -->
@@ -938,24 +1000,25 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="assets/supabase-config.js?v=202612271732"></script>
+  <script src="assets/supabase-config.js?v=202612271753"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="assets/modelo3mf.js?v=202612271732"></script>
-  <script src="assets/precificador.js?v=202612271732"></script>
-  <script src="assets/admin.js?v=202612271732"></script>
-  <script src="assets/rastreio.js?v=202612271732"></script>
-  <script src="assets/frete.js?v=202612271732"></script>
-  <script src="assets/email.js?v=202612271732"></script>
-  <script src="assets/itens.js?v=202612271732"></script>
-  <script src="assets/chaveiro.js?v=202612271732"></script>
-  <script src="assets/chaveiro3d.js?v=202612271732"></script>
-  <script src="assets/pedidos.js?v=202612271732"></script>
-  <script src="assets/hoje.js?v=202612271732"></script>
-  <script src="assets/mercadolivre.js?v=202612271732"></script>
-  <script src="assets/canais.js?v=202612271732"></script>
-  <script src="assets/financeiro.js?v=202612271732"></script>
-  <script src="assets/acessos.js?v=202612271732"></script>
-  <script src="assets/frete-admin.js?v=202612271732"></script>
-  <script src="assets/cadastro-etapas.js?v=202612271732"></script>
+  <script src="assets/modelo3mf.js?v=202612271753"></script>
+  <script src="assets/precificador.js?v=202612271753"></script>
+  <script src="assets/admin.js?v=202612271753"></script>
+  <script src="assets/rastreio.js?v=202612271753"></script>
+  <script src="assets/frete.js?v=202612271753"></script>
+  <script src="assets/email.js?v=202612271753"></script>
+  <script src="assets/itens.js?v=202612271753"></script>
+  <script src="assets/chaveiro.js?v=202612271753"></script>
+  <script src="assets/chaveiro3d.js?v=202612271753"></script>
+  <script src="assets/pedidos.js?v=202612271753"></script>
+  <script src="assets/hoje.js?v=202612271753"></script>
+  <script src="assets/mercadolivre.js?v=202612271753"></script>
+  <script src="assets/impressora.js?v=202612271753"></script>
+  <script src="assets/canais.js?v=202612271753"></script>
+  <script src="assets/financeiro.js?v=202612271753"></script>
+  <script src="assets/acessos.js?v=202612271753"></script>
+  <script src="assets/frete-admin.js?v=202612271753"></script>
+  <script src="assets/cadastro-etapas.js?v=202612271753"></script>
 </body>
 </html>
