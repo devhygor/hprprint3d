@@ -215,8 +215,9 @@
       const r = await CH3D.gerar(i, { formato: acao === "stl" ? "stl" : "3mf", qtd: falta, pedido: pedido.id || "" });
       const partes = [];
       if (acao === "impressora") {
+        if (!(await O.impressora.podeColocar(pedido.id, k, r.qtd))) return;
         await O.impressora.adicionar({ arquivo: r.blob, nome: r.nome, pedidoId: pedido.id || null, item: k, pecaId: i.id, cor: i.cor, quantidade: r.qtd });
-        partes.push(`${r.nome} foi para a impressora.`);
+        partes.push(`${r.nome} entrou na fila da impressora.`);
       } else {
         const url = URL.createObjectURL(r.blob);
         const a = Object.assign(document.createElement("a"), { href: url, download: r.nome });
@@ -408,9 +409,9 @@
     const p = estado.pedidos.find((x) => x.id === id);
     const its = p ? H.lista(p) : [];
     const it = its[k];
-    if (!it) return;
+    if (!it) return false;
     const feito = Math.min(it.qtd, Math.max(0, it.feito + delta));
-    if (feito === it.feito) return;
+    if (feito === it.feito) return true;
     const antes = { itens: p.itens, status: p.status, historico: p.historico, atualizadoEm: p.atualizadoEm };
     its[k] = { ...it, feito };
     p.itens = its;
@@ -422,8 +423,10 @@
     }
     p.atualizadoEm = agora();
     desenharTudo();
+    let salvou = false;
     try {
       await salvarPedido(p);
+      salvou = true;
       if (mudouStatus) {
         // Mudou de etapa: o aviso é o de sempre (e-mail automático + WhatsApp pronto)
         const extra = (await avisarCliente(p)) + ((await O.lancarPedido?.(p)) || "");
@@ -437,6 +440,7 @@
       desenharTudo();
       avisar("Não consegui salvar: " + erroLegivel(err), true, 7000);
     }
+    return salvou;
   }
   $("#novo-pedido").addEventListener("click", () => abrir(null));
 
