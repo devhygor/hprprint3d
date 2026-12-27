@@ -19,6 +19,7 @@
   const statusDe = (id) => STATUS.find((s) => s.id === id) || STATUS[0];
   let filtro = "abertos";
   let atual = null; // pedido em edição (cópia)
+  let voltarPara = "pedidos"; // tela de onde o pedido foi aberto
 
   // ---------- Supabase ----------
   let canal = null;
@@ -56,7 +57,7 @@
       .channel("pedidos")
       .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, async (ev) => {
         await carregar().catch(() => {});
-        if (!$("#tela-pedidos").hidden) desenharLista();
+        desenharTudo();
         if (ev.eventType === "INSERT" && ev.new?.origem === "site") avisar(`Pedido novo pelo site: ${ev.new.id}`);
       })
       .subscribe();
@@ -77,6 +78,7 @@
 
   $("#atualizar-pedidos").addEventListener("click", () => abrirPedidos());
   const agora = () => new Date().toISOString();
+  const hojeLocal = () => new Date().toLocaleDateString("en-CA"); // AAAA-MM-DD no horário daqui
   const dataCurta = (iso) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "");
   const dataHora = (iso) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const soNumeros = (t) => String(t || "").replace(/\D/g, "");
@@ -138,6 +140,12 @@
     return { peca, qtd, custoUn, custo, valor, frete, total, sinal, falta, pago: !!p.pago || (Number.isFinite(total) && total > 0 && sinal >= total - 0.004), lucro: valor - custo };
   }
 
+  // Redesenha a tela de pedidos que estiver aberta (a lista ou a "Hoje")
+  function desenharTudo() {
+    if (!$("#tela-pedidos").hidden) desenharLista();
+    if (!$("#tela-hoje").hidden) O.desenharHoje();
+  }
+
   function desenharFiltros() {
     const conta = (f) => estado.pedidos.filter(f).length;
     const opcoes = [
@@ -189,7 +197,7 @@
       alvo.innerHTML = `<div class="vazio"><strong>Nada por aqui</strong>Nenhum pedido com esse status.</div>`;
       return;
     }
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = hojeLocal();
     alvo.innerHTML = lista
       .map((p) => {
         const s = statusDe(p.status);
@@ -350,7 +358,7 @@
       p.historico = [...(p.historico || []), { status: novoStatus, em: agora() }];
     }
     p.atualizadoEm = agora();
-    desenharLista();
+    desenharTudo();
     try {
       await salvarPedido(p);
       if (mudouStatus) {
@@ -363,7 +371,7 @@
       }
     } catch (err) {
       Object.assign(p, antes);
-      desenharLista();
+      desenharTudo();
       avisar("Não consegui salvar: " + erroLegivel(err), true, 7000);
     }
   }
@@ -430,6 +438,7 @@
     const doSite = atual.origem === "site" && atual.frete != null;
     $("#o-frete-dica").hidden = !doSite;
     $("#o-frete-dica").textContent = doSite ? "Frete simulado pelo cliente no site. Confira antes de mandar o orçamento." : "";
+    voltarPara = $("#tela-hoje").hidden ? "pedidos" : "hoje";
     mostrar("pedido");
     atualizarLado();
   }
@@ -663,7 +672,7 @@
       opcoesAdm = r.opcoes;
       alvo.innerHTML = `<p class="dica">${esc(r.endereco.cidade)}/${esc(r.endereco.uf)} · ${r.fonte === "real" ? "preço do Melhor Envio" : "tabela da loja"}. Toque para usar:</p>` +
         (r.opcoes.length ? `<div class="frete-adm-opcoes">${r.opcoes.map((o, i) => `<button type="button" class="filtro" data-frete="${i}">${esc(o.nome)} · ${o.valor > 0 ? brl(o.valor) : "grátis"}${o.prazo ? ` <small>${esc(o.prazo)}</small>` : ""}</button>`).join("")}</div>`
-          : `<p class="dica alerta">Sem valor para essa região. Preencha a tabela de frete na aba Loja.</p>`);
+          : `<p class="dica alerta">Sem valor para essa região. Preencha a tabela em Frete e caixas.</p>`);
       if (!$("#o-cidade").value.trim()) $("#o-cidade").value = `${r.endereco.cidade}/${r.endereco.uf}`;
       if (!$("#o-endereco").value.trim()) $("#o-endereco").value = r.endereco.rua || "";
       if (!$("#o-bairro").value.trim()) $("#o-bairro").value = r.endereco.bairro || "";
@@ -764,7 +773,7 @@
       avisar(`Pedido ${id} salvo.${extra}`, extra.includes("falhou"), extra ? 6000 : 3800);
       if (mudouStatus) oferecerWhatsapp(pedido);
       else if (mudouProducao) oferecerWhatsapp(pedido, { andamento: true });
-      mostrar("pedidos");
+      mostrar(voltarPara);
     } catch (e) {
       estado.pedidos = antes;
       avisar("Não consegui salvar: " + erroLegivel(e), true, 8000);
@@ -773,7 +782,7 @@
     }
   });
 
-  $("#o-cancelar").addEventListener("click", () => mostrar("pedidos"));
+  $("#o-cancelar").addEventListener("click", () => mostrar(voltarPara));
 
   $("#o-excluir").addEventListener("click", async () => {
     if (!atual?.id || !confirm(`Excluir o pedido ${atual.id}? Isso não pode ser desfeito.`)) return;
@@ -782,7 +791,7 @@
     try {
       await excluirPedido(atual.id);
       avisar("Pedido excluído.");
-      mostrar("pedidos");
+      mostrar(voltarPara);
     } catch (e) {
       estado.pedidos = antes;
       avisar("Não consegui excluir: " + erroLegivel(e), true);
@@ -925,5 +934,6 @@
   $("#o-etiqueta-info").addEventListener("click", (e) => { if (e.target.closest("#o-etiqueta-atualizar")) concluirEtiqueta(); });
 
   O.ganchos.pedidos = abrirPedidos;
+  O.pedidos = { carregar, ouvirMudancas, abrir, mudarProducao, statusDe, contas, hojeLocal, linkRastreio: (p) => window.HPR_RASTREIO.dePedido(p)?.link };
   O.lerMensagemPedido = lerMensagem; // usado nos testes
 })();

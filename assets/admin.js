@@ -125,11 +125,12 @@
 
   // ---------- Navegação ----------
   function mostrar(aba) {
-    ["carregando", "conectar", "pedidos", "pedido", "pecas", "editor", "financeiro", "acessos", "custos", "loja"].forEach((t) => ($("#tela-" + t).hidden = t !== aba));
-    const abaMenu = aba === "pedido" ? "pedidos" : aba;
-    $$(".aba").forEach((b) => (b.dataset.aba === abaMenu ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+    ["carregando", "conectar", "hoje", "pedidos", "pedido", "pecas", "editor", "canais", "frete", "financeiro", "acessos", "custos", "loja"].forEach((t) => ($("#tela-" + t).hidden = t !== aba));
+    const abaMenu = { pedido: "pedidos", editor: "pecas" }[aba] || aba;
+    $$(".aba[data-aba]").forEach((b) => (b.dataset.aba === abaMenu ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+    $("#abrir-mais").classList.toggle("tem-atual", !!$("#abas-mais [aria-current]"));
+    abrirMais(false);
     window.Oficina?.ganchos?.[aba]?.();
-    $$(".aba").forEach((b) => (b.dataset.aba === aba ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
     if (aba === "pecas") desenharLista();
     if (aba === "custos") preencherCustos();
     if (aba === "loja") preencherLoja();
@@ -138,8 +139,19 @@
   $("#abas").addEventListener("click", (e) => {
     const b = e.target.closest("[data-aba]");
     if (!b) return;
-    if (b.dataset.aba === "editor") abrirEditor(null);
-    else mostrar(b.dataset.aba);
+    mostrar(b.dataset.aba);
+  });
+  // No celular, o que não cabe na barra de baixo abre em "Mais"
+  function abrirMais(aberto) {
+    $("#abas").classList.toggle("mais-aberto", aberto);
+    $("#abrir-mais").setAttribute("aria-expanded", String(aberto));
+  }
+  $("#abrir-mais").addEventListener("click", () => abrirMais(!$("#abas").classList.contains("mais-aberto")));
+  document.addEventListener("click", (e) => { if (!e.target.closest("#abas")) abrirMais(false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !$("#abas").classList.contains("mais-aberto")) return;
+    abrirMais(false);
+    $("#abrir-mais").focus();
   });
   document.addEventListener("click", (e) => {
     const ir = e.target.closest("[data-aba-ir]");
@@ -242,7 +254,7 @@
       $("#quem").textContent = estado.usuario;
       $("#abas").hidden = false;
       $("#aviso").hidden = true;
-      mostrar("pedidos");
+      mostrar("hoje");
     } catch (e) {
       $("#abas").hidden = true;
       if (!(await bancoNoAr())) { mostrarBancoFora(); return; }
@@ -735,7 +747,6 @@
     $("#p-makerworld").dispatchEvent(new Event("input"));
     desenharGaleria();
     mostrar("editor");
-    $$(".aba").forEach((b) => (b.dataset.aba === "editor" ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
     calcular();
   }
 
@@ -883,16 +894,15 @@
   }
 
   // Peso cobrado (kg) para enviar uma unidade, pela caixa que o site usaria
-  function pesoEnvio(p) {
+  function pesoEnvio(p, c = p.caracteristicas || {}) {
     const F = window.HPR_FRETE;
-    const c = lerCaracteristicas();
     const gramas = P.num(p.gramas) / Math.max(1, P.num(p.pecasPorImpressao, 1));
     return F.pesoCobrado(F.caixa(F.config(estado.site), { caracteristicas: { ...c, peso: c.peso || gramas } }, 1));
   }
 
   function calcular() {
     const p = lerFormulario();
-    const r = P.precificar({ ...p, pesoEnvio: pesoEnvio(p) }, estado.config);
+    const r = P.precificar({ ...p, pesoEnvio: pesoEnvio(p, lerCaracteristicas()) }, estado.config);
     $("#r-custo").textContent = brl(r.custo.total);
 
     const itens = Object.entries(r.custo.itens).filter(([, v]) => v > 0.004);
@@ -1474,9 +1484,11 @@
   });
 
   // ---------- API para outros módulos (pedidos.js) ----------
-  window.Oficina = Object.assign(window.Oficina || {}, { estado, db, erroLegivel, avisar, mostrar, brl, esc, $, $$, gravarAjuste });
+  window.Oficina = Object.assign(window.Oficina || {}, { estado, db, erroLegivel, avisar, mostrar, brl, esc, $, $$, gravarAjuste, pesoEnvio, abrirEditor });
   window.Oficina.ganchos = window.Oficina.ganchos || {};
 
   // ---------- Início ----------
-  conectar();
+  // Espera os outros scripts da oficina registrarem as telas deles
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", conectar);
+  else conectar();
 })();

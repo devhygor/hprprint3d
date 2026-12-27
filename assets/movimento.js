@@ -161,32 +161,6 @@
     Promise.all([carregou, apareceu]).then(() => setTimeout(comecar, 250));
   }
 
-  // ---------- Oficina: marcador que desliza até a aba atual ----------
-  function marcadorDeAbas() {
-    const nav = document.getElementById("abas");
-    if (!nav) return;
-    const marca = document.createElement("span");
-    marca.className = "aba-marca";
-    marca.setAttribute("aria-hidden", "true");
-    nav.prepend(marca);
-    let primeira = true;
-    function posicionar() {
-      const atual = nav.querySelector('.aba[aria-current="page"]');
-      if (!atual || nav.hidden) { marca.style.opacity = "0"; return; }
-      // Na primeira vez não desliza (nada de animação ao abrir a oficina)
-      if (primeira) marca.style.transition = "none";
-      marca.style.width = atual.offsetWidth + "px";
-      marca.style.height = atual.offsetHeight + "px";
-      marca.style.transform = `translate(${atual.offsetLeft}px, ${atual.offsetTop}px)`;
-      marca.style.opacity = "1";
-      if (primeira) { marca.offsetWidth; marca.style.transition = ""; primeira = false; }
-    }
-    new MutationObserver(posicionar).observe(nav, { subtree: true, attributes: true, attributeFilter: ["aria-current", "hidden"] });
-    addEventListener("resize", posicionar, { passive: true });
-    document.fonts?.ready.then(posicionar);
-    posicionar();
-  }
-
   // ---------- Pulo curto (contador do carrinho) ----------
   function pulsar(el) {
     if (!el || !podeAnimar) return;
@@ -205,7 +179,6 @@
       }).observe(document.body, { childList: true, subtree: true });
     }
     abertura();
-    marcadorDeAbas();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar);
   else iniciar();
