@@ -27,3 +27,10 @@ Site da loja [@hprprint3d](https://www.instagram.com/hprprint3d/), em https://hp
 - Com caixas cadastradas (oficina, Frete e caixas): a menor em que todas as peças cabem, com até 1 cm de proteção de cada lado de cada peça. Para o frete vai a medida de fora (+1 cm)
 - Sem caixas, ou se nenhuma servir: sob medida, com as peças empilhadas e a folga uma vez só para o pedido inteiro
 - Peça sem medidas usa o pacote padrão
+
+## Arquivo de impressão do chaveiro com nome
+
+- `assets/chaveiro3d.js` monta o 3MF (base e nome em filamentos separados) ou o STL no navegador, a partir de `personalizacao` no item do pedido. Nada fica guardado: o arquivo é refeito a cada clique
+- Fontes e medidas vêm de `assets/chaveiro.js`, as mesmas da prévia da loja. As alturas (base 2,4 mm, nome 1,2 mm) ficam no `chaveiro3d.js`
+- O 3MF sai sem fatiar, com as cópias que faltam produzir arrumadas na mesa de 256 × 256 mm
+- `HPR_CHAVEIRO3D.gerar(item, { formato, qtd, pedido })` devolve `{ blob, nome, qtd, cabem, tamanho }`

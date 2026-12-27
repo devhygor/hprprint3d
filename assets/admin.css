@@ -454,6 +454,12 @@ body.ordenando, body.ordenando * { cursor: grabbing !important; user-select: non
 .o-item-med input[type="text"], .o-item-med input[type="number"] { width: 86px; }
 .o-item-med input[data-med="obs"] { flex: 1; min-width: 160px; width: auto; }
 .o-item-med .med-aviso { flex-basis: 100%; color: var(--color-warn); font-size: .82rem; }
+.o-item-med input[type="checkbox"] { width: auto; flex: none; }
+.o-item-med .ch-campos { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.o-item-med .ch-campos input[type="text"] { width: 100%; }
+.ch-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.ch-acoes[hidden] { display: none; }
+.o-item-med .ch-acoes { flex-basis: 100%; }
 
 /* ---------- Cadastro de peça em etapas ---------- */
 .etapas-cad { margin: 4px 0 6px; }
