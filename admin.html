@@ -16,13 +16,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,600;0,700;0,800;1,800;1,900&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/tokens.css?v=202612271738">
-  <link rel="stylesheet" href="assets/style.css?v=202612271738">
-  <link rel="stylesheet" href="assets/comum.css?v=202612271738">
-  <link rel="stylesheet" href="assets/admin.css?v=202612271738">
-  <link rel="stylesheet" href="assets/oficina.css?v=202612271738">
-  <script src="assets/tema.js?v=202612271738"></script>
-  <script src="assets/movimento.js?v=202612271738"></script>
+  <link rel="stylesheet" href="assets/tokens.css?v=202612271753">
+  <link rel="stylesheet" href="assets/style.css?v=202612271753">
+  <link rel="stylesheet" href="assets/comum.css?v=202612271753">
+  <link rel="stylesheet" href="assets/admin.css?v=202612271753">
+  <link rel="stylesheet" href="assets/oficina.css?v=202612271753">
+  <script src="assets/tema.js?v=202612271753"></script>
+  <script src="assets/movimento.js?v=202612271753"></script>
 </head>
 <body>
   <header class="lateral">
@@ -136,7 +136,8 @@
         <summary>Como ligar o computador da oficina</summary>
         <ol>
           <li>No Supabase, abra Authentication, depois Users, e crie o usuário <b>impressora@hprprint3d.hygor.com.br</b> com uma senha só dele e a opção de confirmar o e-mail marcada.</li>
-          <li>Ainda no Supabase, abra o SQL Editor e rode o arquivo <b>docs/supabase.sql</b> atualizado.</li>
+          <li>Ainda no Supabase, abra o SQL Editor e rode o arquivo <b>docs/supabase.sql</b> atualizado. Depois rode esta linha, que dá acesso ao usuário que você acabou de criar:
+            <code>insert into public.impressora_agentes select id from auth.users where email = 'impressora@hprprint3d.hygor.com.br';</code></li>
           <li>No computador que tem o Bambu Studio, instale o <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> e baixe os quatro arquivos para a mesma pasta:
             <a href="impressora/iniciar.bat" download>iniciar.bat</a>, <a href="impressora/agente.py" download>agente.py</a>, <a href="impressora/bambu.py" download>bambu.py</a> e <a href="impressora/fatiador.py" download>fatiador.py</a>.</li>
           <li>Abra o <b>iniciar.bat</b> e responda às perguntas. Para continuar com o Bambu Handy, deixe o IP da impressora vazio. Deixe a janela aberta enquanto usar.</li>
@@ -999,25 +1000,25 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="assets/supabase-config.js?v=202612271738"></script>
+  <script src="assets/supabase-config.js?v=202612271753"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="assets/modelo3mf.js?v=202612271738"></script>
-  <script src="assets/precificador.js?v=202612271738"></script>
-  <script src="assets/admin.js?v=202612271738"></script>
-  <script src="assets/rastreio.js?v=202612271738"></script>
-  <script src="assets/frete.js?v=202612271738"></script>
-  <script src="assets/email.js?v=202612271738"></script>
-  <script src="assets/itens.js?v=202612271738"></script>
-  <script src="assets/chaveiro.js?v=202612271738"></script>
-  <script src="assets/chaveiro3d.js?v=202612271738"></script>
-  <script src="assets/pedidos.js?v=202612271738"></script>
-  <script src="assets/hoje.js?v=202612271738"></script>
-  <script src="assets/mercadolivre.js?v=202612271738"></script>
-  <script src="assets/impressora.js?v=202612271738"></script>
-  <script src="assets/canais.js?v=202612271738"></script>
-  <script src="assets/financeiro.js?v=202612271738"></script>
-  <script src="assets/acessos.js?v=202612271738"></script>
-  <script src="assets/frete-admin.js?v=202612271738"></script>
-  <script src="assets/cadastro-etapas.js?v=202612271738"></script>
+  <script src="assets/modelo3mf.js?v=202612271753"></script>
+  <script src="assets/precificador.js?v=202612271753"></script>
+  <script src="assets/admin.js?v=202612271753"></script>
+  <script src="assets/rastreio.js?v=202612271753"></script>
+  <script src="assets/frete.js?v=202612271753"></script>
+  <script src="assets/email.js?v=202612271753"></script>
+  <script src="assets/itens.js?v=202612271753"></script>
+  <script src="assets/chaveiro.js?v=202612271753"></script>
+  <script src="assets/chaveiro3d.js?v=202612271753"></script>
+  <script src="assets/pedidos.js?v=202612271753"></script>
+  <script src="assets/hoje.js?v=202612271753"></script>
+  <script src="assets/mercadolivre.js?v=202612271753"></script>
+  <script src="assets/impressora.js?v=202612271753"></script>
+  <script src="assets/canais.js?v=202612271753"></script>
+  <script src="assets/financeiro.js?v=202612271753"></script>
+  <script src="assets/acessos.js?v=202612271753"></script>
+  <script src="assets/frete-admin.js?v=202612271753"></script>
+  <script src="assets/cadastro-etapas.js?v=202612271753"></script>
 </body>
 </html>

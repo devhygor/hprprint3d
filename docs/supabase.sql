@@ -433,22 +433,20 @@ alter table public.pedidos add constraint pedidos_origem_check check (origem in 
 -- 11) Impressora (Bambu Lab A1): fila de impressão e situação da impressora.
 --     A oficina coloca na fila e libera; o programa impressora/agente.py, no computador perto da A1, imprime.
 --     O programa entra com um usuário só dele, que enxerga a fila e mais nada (nem pedidos, nem clientes).
+--     Vale pelo usuário, não pelo e-mail: assim ninguém ganha acesso se cadastrando na loja com esse endereço.
 create table if not exists public.impressora_agentes (
-  email text primary key
+  usuario uuid primary key references auth.users(id) on delete cascade
 );
 alter table public.impressora_agentes enable row level security;
--- Sem políticas: ninguém lê ou altera essa lista pelo site.
-insert into public.impressora_agentes (email) values ('impressora@hprprint3d.hygor.com.br') on conflict do nothing;
+-- Sem políticas: ninguém lê ou altera essa lista pelo site. Depois de criar o usuário no Supabase, rode uma vez:
+--   insert into public.impressora_agentes select id from auth.users where email = 'impressora@hprprint3d.hygor.com.br';
 
 create or replace function public.eh_agente_impressora()
 returns boolean
 language sql stable security definer
 set search_path = ''
 as $$
-  select exists (
-    select 1 from auth.users u join public.impressora_agentes a on lower(a.email) = lower(u.email)
-    where u.id = auth.uid() and u.email_confirmed_at is not null
-  );
+  select exists (select 1 from public.impressora_agentes where usuario = auth.uid());
 $$;
 revoke all on function public.eh_agente_impressora() from public, anon;
 grant execute on function public.eh_agente_impressora() to authenticated;
@@ -499,6 +497,39 @@ end;
 $$;
 drop trigger if exists impressoes_carimbo on public.impressoes;
 create trigger impressoes_carimbo before insert or update on public.impressoes for each row execute function public.impressoes_carimbo();
+
+-- O programa só muda o andamento, e só na ordem certa: não mexe em pedido, quantidade, arquivo enviado nem no que a equipe conferiu
+create or replace function public.impressoes_limite_agente()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  livres text[] := array['status','mensagem','progresso','restante_min','atualizado_em','liberada_em','terminada_em'];
+begin
+  if not public.eh_agente_impressora() or public.eh_equipe() then return new; end if;
+  if old.status = 'fatiando' then livres := livres || array['fatiado','info','mesa']; end if;
+  if (to_jsonb(new) - livres) is distinct from (to_jsonb(old) - livres)
+     or new.liberada_em is distinct from old.liberada_em or new.terminada_em is distinct from old.terminada_em then
+    raise exception 'o programa da impressora só pode mudar o andamento';
+  end if;
+  if not (case old.status
+    when 'nova'       then new.status in ('fatiando')
+    when 'fatiando'   then new.status in ('nova','pronta','falhou')
+    when 'abrir'      then new.status in ('pronta')
+    when 'liberada'   then new.status in ('pronta','enviando')
+    when 'enviando'   then new.status in ('enviando','imprimindo','concluida','falhou','cancelada')
+    when 'imprimindo' then new.status in ('imprimindo','concluida','falhou','cancelada')
+    when 'cancelando' then new.status in ('falhou','cancelada')
+    else false end) then
+    raise exception 'o programa da impressora não pode passar de % para %', old.status, new.status;
+  end if;
+  return new;
+end;
+$$;
+-- O nome vem antes de "impressoes_carimbo" na ordem alfabética, que é a ordem em que o banco roda os dois
+drop trigger if exists impressoes_agente on public.impressoes;
+create trigger impressoes_agente before update on public.impressoes for each row execute function public.impressoes_limite_agente();
 
 drop policy if exists "equipe gerencia impressoes" on public.impressoes;
 drop policy if exists "agente le impressoes" on public.impressoes;

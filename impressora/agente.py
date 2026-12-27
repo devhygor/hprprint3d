@@ -29,7 +29,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import fatiador
-from bambu import ErroImpressora, Impressora, ImpressoraSimulada, SemImpressora, mapear
+from bambu import ErroImpressora, Impressora, ImpressoraSimulada, SemImpressora, buscar_certificados, mapear
 
 PASTA = Path.home() / ".hpr-impressora"
 CONFIG = PASTA / "config.json"
@@ -41,6 +41,7 @@ CICLO = 5  # segundos entre uma olhada na fila e outra
 BATIMENTO = 15  # de quanto em quanto tempo avisa a oficina que está vivo
 VALIDADE_LIBERACAO = 10 * 60  # depois disso a mesa pode não estar mais vazia
 ESPERA_INICIO = 3 * 60
+MAX_ARQUIVO = 50 * 1024 * 1024  # limite do armazenamento
 
 
 def log(texto):
@@ -124,6 +125,7 @@ class Agente:
         self.banco, self.impressora, self.config = banco, impressora, config
         self.atual = None  # impressão que está sendo enviada ou impressa
         self.enviada_em = 0.0
+        self.fatiada = None  # (id, resultado) do último fatiamento, até o banco confirmar que guardou
         self.batida, self.ultima = 0.0, None
 
     # ---------- Ciclo ----------
@@ -141,6 +143,7 @@ class Agente:
     def ciclo(self):
         situacao = self.impressora.situacao()
         if self.atual:
+            self._devolver_liberadas()
             self._acompanhar(situacao)
         else:
             self._proxima(situacao)
@@ -157,7 +160,13 @@ class Agente:
             self.banco.bater({**situacao, "fatiador": bool(fatiador.achar_fatiador(self.config.get("fatiador", "")))})
             self.ultima, self.batida = resumo, time.monotonic()
 
+    def _devolver_liberadas(self):
+        """Uma liberação vale para uma mesa vazia: depois que outra impressão começa, a pessoa precisa olhar de novo."""
+        for imp in self.banco.ler("impressoes", select="id", status="eq.liberada"):
+            self.banco.mudar(imp["id"], ["liberada"], status="pronta", mensagem="Outra impressão começou antes desta. Quando a mesa estiver vazia, libere de novo.")
+
     def _proxima(self, situacao, so_preparar=False):
+        self._guardar_fatiada()
         fila = self.banco.ler("impressoes", select="*", status="in.(nova,abrir,liberada,cancelando)", order="criado_em")
         for imp in fila:
             if imp["status"] == "cancelando" and not so_preparar:
@@ -191,16 +200,26 @@ class Agente:
                 self.banco.baixar(imp["arquivo"], origem)
                 info = fatiador.fatiar(origem, pronto, self.config.get("fatiador", ""), self.config.get("processo") or fatiador.PROCESSO, self.config.get("filamento") or fatiador.FILAMENTO)
                 destino = f"fatiado/{imp['id']}-{int(time.time())}.gcode.3mf"
+                if os.path.getsize(pronto) > MAX_ARQUIVO:
+                    raise fatiador.ErroFatiar("Depois de fatiado, o arquivo passou de 50 MB, o limite do armazenamento. Divida em mais mesas ou imprima pelo Bambu Studio.")
                 self.banco.guardar(destino, pronto)
+                resultado = {"status": "pronta", "fatiado": destino, "info": info, "mesa": info["mesas"][0]["indice"], "mensagem": None}
+                log(f"{imp['nome']}: fatiado, esperando alguém liberar na oficina.")
             except fatiador.ErroFatiar as e:
-                self.banco.mudar(imp["id"], ["fatiando"], status="falhou", mensagem=str(e))
+                resultado = {"status": "falhou", "mensagem": str(e)}
                 log(f"{imp['nome']}: {e}")
-                return
-            except ErroBanco:
-                self.banco.mudar(imp["id"], ["fatiando"], status="nova")
-                raise
-        self.banco.mudar(imp["id"], ["fatiando"], status="pronta", fatiado=destino, info=info, mesa=info["mesas"][0]["indice"], mensagem=None)
-        log(f"{imp['nome']}: fatiado, esperando alguém liberar na oficina.")
+            except ErroBanco as e:
+                resultado = {"status": "nova"}
+                log(f"{imp['nome']}: {e}. Vou fatiar de novo.")
+        self.fatiada = (imp["id"], resultado)
+        self._guardar_fatiada()
+
+    def _guardar_fatiada(self):
+        """Se o banco cair bem nessa hora, tenta de novo no próximo ciclo em vez de deixar a impressão presa em "fatiando"."""
+        if self.fatiada:
+            id_, resultado = self.fatiada
+            self.banco.mudar(id_, ["fatiando"], **resultado)
+            self.fatiada = None
 
     # ---------- Com o Bambu Handy: abrir no Bambu Studio ----------
     def _abrir(self, imp):
@@ -219,13 +238,28 @@ class Agente:
         log(f"{imp['nome']}: {mensagem}")
 
     # ---------- Imprimir ----------
-    def _imprimir(self, imp, situacao):
+    def _venceu(self, imp):
         liberada = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", imp["liberada_em"]))  # Python antigo não lê toda fração de segundo
-        if (self.banco.agora - liberada).total_seconds() > VALIDADE_LIBERACAO:
+        return (self.banco.agora - liberada).total_seconds() > VALIDADE_LIBERACAO
+
+    @staticmethod
+    def _conferir(imp, info, mesa, situacao):
+        """Bico e filamentos da impressora contra os do arquivo. Devolve o mapa de filamentos para o comando."""
+        if not situacao["bico"] or not info["bico"]:
+            raise ErroImpressora(f"Não sei o tamanho do bico {'da impressora' if info['bico'] else 'do arquivo'}, então não dá para conferir se combinam.")
+        if float(situacao["bico"]) != float(info["bico"]):
+            raise ErroImpressora(f"O arquivo é para bico de {info['bico']} mm e a impressora está com {situacao['bico']} mm.")
+        return mapear(mesa["filamentos"], imp["mapa"], situacao["lugares"])
+
+    def _imprimir(self, imp, situacao):
+        if self._venceu(imp):
             self.banco.mudar(imp["id"], ["liberada"], status="pronta", mensagem="A liberação venceu antes de a impressora ficar disponível. Confira a mesa e libere de novo.")
             return
         if situacao.get("sem_envio"):
             self.banco.mudar(imp["id"], ["liberada"], status="pronta", mensagem="O programa do computador ainda não tem os dados da impressora. Abra com --configurar e preencha.")
+            return
+        if situacao["estado"] in ("preparando", "imprimindo", "pausada"):
+            self._devolver_liberadas()  # começaram outra pela tela da impressora
             return
         if situacao["estado"] != "livre":
             return  # tenta de novo no próximo ciclo, até a liberação vencer
@@ -243,14 +277,16 @@ class Agente:
                 mesa = next((m for m in info["mesas"] if m["indice"] == imp["mesa"]), None)
                 if not mesa:
                     raise ErroImpressora(f"O arquivo não tem a mesa {imp['mesa']} fatiada.")
-                if situacao["bico"] and info["bico"] and float(situacao["bico"]) != float(info["bico"]):
-                    raise ErroImpressora(f"O arquivo é para bico de {info['bico']} mm e a impressora está com {situacao['bico']} mm.")
-                mapa = mapear(mesa["filamentos"], imp["mapa"], situacao["lugares"])
+                self._conferir(imp, info, mesa, situacao)
                 self.impressora.enviar(arquivo, trabalho + ".3mf")
             # O envio pode demorar: se alguém cancelou nesse meio-tempo, não começa
             if not self.banco.mudar(imp["id"], ["enviando"], status="enviando"):
                 self._encerrar(imp, "cancelada", "Cancelada antes de começar.")
                 return
+            # Nesse tempo também podem ter trocado o filamento, ou a liberação pode ter vencido
+            if self._venceu(imp):
+                raise ErroImpressora("A liberação venceu enquanto o arquivo ia para a impressora. Confira a mesa e tente de novo.")
+            mapa = self._conferir(imp, info, mesa, self.impressora.situacao())
             mandou = True
             self.impressora.imprimir(trabalho + ".3mf", trabalho, imp["mesa"], *mapa)
         except (ErroImpressora, fatiador.ErroFatiar) as e:
@@ -301,6 +337,9 @@ class Agente:
             self.atual = None
         elif situacao["estado"] == "livre" and imp["status"] == "enviando" and time.monotonic() - self.enviada_em <= ESPERA_INICIO:
             return  # o nome já trocou, mas o estado ainda pode ser o da impressão anterior
+        elif situacao["gcode_state"] == "FINISH" and situacao.get("simulada"):
+            self._encerrar(imp, "cancelada", "Simulação: nada foi impresso.")
+            self.atual = None
         elif situacao["gcode_state"] == "FINISH":
             self.banco.mudar(imp["id"], ["enviando", "imprimindo"], status="concluida", progresso=100, restante_min=0, mensagem=None)
             log(f"{imp['nome']}: terminou.")
@@ -334,24 +373,40 @@ def perguntar(antiga, simular):
         nova["ip"] = campo("IP da impressora", "ip", opcional=True)
         if nova["ip"] == "-":  # apaga o que estava guardado
             nova["ip"] = ""
+        nova.pop("certificados", None)  # impressora nova ou atualizada: guarda o certificado de novo
         if nova["ip"]:
             nova.update(serial=campo("Número de série", "serial").upper(), codigo=campo("Código de acesso", "codigo", segredo=True))
-    PASTA.mkdir(mode=0o700, exist_ok=True)
-    with open(os.open(CONFIG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-        json.dump(nova, f, indent=2, ensure_ascii=False)
+    guardar_config(nova)
     print(f"\nGuardado em {CONFIG}. Esse arquivo tem senha: não mande para ninguém.\n")
     return nova
 
 
+def guardar_config(config):
+    PASTA.mkdir(mode=0o700, exist_ok=True)
+    with open(os.open(CONFIG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2, ensure_ascii=False)
+
+
+def ler_config(configurar):
+    if not CONFIG.exists():
+        return {}
+    try:
+        return json.loads(CONFIG.read_text(encoding="utf-8"))
+    except ValueError:
+        if configurar:
+            return {}
+        sys.exit(f"O arquivo {CONFIG} está com erro. Corrija, ou rode com --configurar para preencher de novo.")
+
+
 def main():
     opcoes = argparse.ArgumentParser(description="Liga a oficina da HPR Print 3D à Bambu Lab A1.")
-    opcoes.add_argument("--simular", action="store_true", help="não fala com a impressora")
+    opcoes.add_argument("--simular", action="store_true", help="não fala com a impressora; o que for liberado termina como cancelado")
     opcoes.add_argument("--configurar", action="store_true", help="pergunta os dados de novo")
     args = opcoes.parse_args()
     if sys.version_info < (3, 9):
         sys.exit("Precisa do Python 3.9 ou mais novo.")
 
-    config = json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {}
+    config = ler_config(args.configurar)
     if args.configurar or not (config.get("email") and config.get("senha")):
         config = perguntar(config, args.simular)
 
@@ -359,9 +414,14 @@ def main():
         if args.simular:
             impressora = ImpressoraSimulada()
         elif config.get("ip"):
-            impressora = Impressora(config["ip"], config["serial"], config["codigo"])
+            if not config.get("certificados"):
+                config["certificados"] = buscar_certificados(config["ip"])
+                guardar_config(config)
+            impressora = Impressora(config["ip"], config["serial"], config["codigo"], config["certificados"], bool(config.get("dados_sem_tls")))
         else:
             impressora = SemImpressora()
+    except ErroImpressora as e:
+        sys.exit(f"{e} Na primeira vez ela precisa estar ligada e na mesma rede. Confira e abra de novo.")
     except ImportError:
         sys.exit("Falta uma peça: rode  python -m pip install paho-mqtt  e abra de novo.")
     agente = Agente(Banco(config.get("supabase") or SUPABASE, config.get("chave") or CHAVE, config["email"], config["senha"]), impressora, config)

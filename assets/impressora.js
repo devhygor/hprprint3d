@@ -19,13 +19,15 @@
   let fila = [];
   let situacao = null; // última notícia do programa: { ...situacao, recebida }
   let modo = "handy";
+  let atrasada = false; // a última leitura da fila falhou
+  let leitura = 0, aplicada = 0; // para uma resposta lenta não passar por cima de uma mais nova
   let canal = null, relogio = null;
   let liberando = null; // impressão aberta na janela de liberar
 
   const visivel = () => !$("#tela-impressora").hidden;
   const ligado = () => !!situacao && Date.now() - situacao.recebida < SEM_SINAL;
   const conectada = () => ligado() && situacao.conectada;
-  const material = (t) => (String(t || "").toUpperCase().match(/[A-Z0-9]+/) || [""])[0];
+  const material = (t) => String(t || "").trim().toUpperCase().replace(/\s+/g, " "); // PLA e PLA-CF são diferentes
   const corCss = (c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : "transparent");
   const bolinha = (c) => `<i class="imp-cor" style="--cor:${corCss(c)}"></i>`;
   const mesaDe = (imp, n = imp.mesa) => (imp.info?.mesas || []).find((m) => m.indice === n);
@@ -38,15 +40,23 @@
 
   // ---------- Banco ----------
   async function carregar() {
-    const [r, s, a] = await Promise.all([
-      db.from("impressoes").select("*").order("criado_em", { ascending: false }).limit(100),
+    const vez = ++leitura;
+    const recentes = () => db.from("impressoes").select("*").order("criado_em", { ascending: false });
+    const [abertas, antigas, s, a] = await Promise.all([
+      recentes().eq("resolvida", false),
+      recentes().eq("resolvida", true).limit(100),
       db.from("impressoras").select("*").eq("id", "a1").maybeSingle(),
       db.from("ajustes").select("valor").eq("chave", "impressora").maybeSingle(),
     ]);
-    if (r.error || s.error) throw r.error || s.error;
-    fila = r.data || [];
+    const erro = abertas.error || antigas.error || s.error || a.error;
+    if (erro) throw erro;
+    if (vez < aplicada) return;
+    aplicada = vez;
+    atrasada = false;
+    // Entre uma leitura e outra a impressão pode ter mudado de lista: cada uma entra uma vez só
+    fila = [...new Map([...antigas.data, ...abertas.data].map((i) => [i.id, i])).values()].sort((x, y) => y.criado_em.localeCompare(x.criado_em));
     // Na primeira leitura vale a hora do banco; depois, a hora em que a notícia chega (o relógio daqui pode estar errado)
-    if (s.data && s.data.visto_em !== situacao?.visto_em) situacao = { ...s.data.situacao, visto_em: s.data.visto_em, recebida: Math.min(Date.now(), new Date(s.data.visto_em).getTime()) };
+    if (s.data && !(new Date(s.data.visto_em) <= new Date(situacao?.visto_em))) situacao = { ...s.data.situacao, visto_em: s.data.visto_em, recebida: Math.min(Date.now(), new Date(s.data.visto_em).getTime()) };
     modo = a.data?.valor?.modo === "direto" ? "direto" : "handy";
   }
   async function mudar(imp, de, campos) {
@@ -66,11 +76,12 @@
         })
         .subscribe();
     }
-    relogio ||= setInterval(() => { if (visivel()) desenharSituacao(); }, 15000);
+    relogio ||= setInterval(() => { if (visivel()) atrasada ? atualizar() : desenharSituacao(); }, 15000);
   }
   async function atualizar() {
     if (!visivel()) return;
-    try { await carregar(); desenhar(); } catch { /* a próxima mudança tenta de novo */ }
+    try { await carregar(); } catch { atrasada = true; } // o relógio tenta de novo
+    desenhar();
   }
 
   // ---------- Desenho ----------
@@ -136,7 +147,8 @@
     const ativas = fila.filter((i) => !FIM.includes(i.status) || !i.resolvida)
       .sort((a, b) => NA_IMPRESSORA.includes(b.status) - NA_IMPRESSORA.includes(a.status) || a.criado_em.localeCompare(b.criado_em));
     const antigas = fila.filter((i) => FIM.includes(i.status) && i.resolvida).slice(0, 8);
-    const html = (ativas.length ? `<ul class="imp-lista">${ativas.map(linha).join("")}</ul>` : `<p class="dica">Nada na fila. Coloque um arquivo abaixo.</p>`)
+    const html = (atrasada ? `<p class="dica alerta" role="status">Não consegui atualizar a fila agora. Ela pode estar desatualizada; vou tentar de novo sozinho.</p>` : "")
+      + (ativas.length ? `<ul class="imp-lista">${ativas.map(linha).join("")}</ul>` : `<p class="dica">Nada na fila. Coloque um arquivo abaixo.</p>`)
       + (antigas.length ? `<details class="imp-antigas"${$("#imp-fila .imp-antigas")?.open ? " open" : ""}><summary>Últimas impressões</summary><ul class="imp-lista">${antigas.map(linha).join("")}</ul></details>` : "");
     if (html === filaDesenhada) return; // não rouba o foco de quem está usando os botões
     filaDesenhada = html;
@@ -145,11 +157,13 @@
     if (foco) $(`#imp-fila [data-id="${foco.dataset.id}"][data-imp="${foco.dataset.imp}"]`)?.focus();
   }
 
-  // O que falta imprimir dos pedidos aprovados
+  // Peças do item que já estão na fila, imprimindo ou esperando alguém conferir
+  const naFila = (pedidoId, k) => fila.filter((i) => i.pedido_id === pedidoId && i.item === k && !i.resolvida && !["falhou", "cancelada"].includes(i.status)).reduce((n, i) => n + i.quantidade, 0);
+  // O que falta colocar na fila dos pedidos aprovados
   function pendentes() {
     return estado.pedidos.filter((p) => ["aprovado", "imprimindo"].includes(p.status))
       .sort((a, b) => (a.entrega || "9999").localeCompare(b.entrega || "9999"))
-      .flatMap((p) => H.lista(p).map((i, k) => ({ p, i, k, falta: i.qtd - i.feito })).filter((x) => x.falta > 0));
+      .flatMap((p) => H.lista(p).map((i, k) => ({ p, i, k, falta: i.qtd - i.feito - naFila(p.id, k) })).filter((x) => x.falta > 0));
   }
   function desenharForm() {
     const antes = $("#imp-destino").value;
@@ -205,6 +219,15 @@
     if (visivel()) desenhar();
     return data;
   }
+  // Lê a fila de novo e pergunta se outra pessoa já colocou essas peças
+  async function podeColocar(pedidoId, k, quantidade) {
+    if (!pedidoId) return true;
+    await carregar().catch((e) => { throw new Error(erroLegivel(e)); });
+    const i = H.lista(estado.pedidos.find((p) => p.id === pedidoId))[k];
+    const jaTem = naFila(pedidoId, k);
+    if (!i || !jaTem || i.feito + jaTem + quantidade <= i.qtd) return true;
+    return confirm(`Já ${jaTem > 1 ? `estão na fila ${jaTem} peças` : "está na fila 1 peça"} de ${i.nome} do pedido ${pedidoId}. Com mais ${quantidade}, vai sobrar. Colocar mesmo assim?`);
+  }
   async function repetir(imp, campos = {}) {
     const copia = (({ nome, pedido_id, item, peca_id, peca_nome, cor, quantidade, arquivo, fatiado, info, mesa, mapa }) => ({ nome, pedido_id, item, peca_id, peca_nome, cor, quantidade, arquivo, fatiado, info, mesa, mapa }))(imp);
     const { data, error } = await db.from("impressoes").insert({ ...copia, ...campos, status: imp.fatiado ? "pronta" : "nova" }).select().single();
@@ -226,6 +249,7 @@
     const b = $("#imp-enviar");
     b.disabled = true; b.textContent = "Enviando…";
     try {
+      if (!(await podeColocar(dados.pedidoId, dados.item, dados.quantidade))) { desenhar(); return; }
       if (ja) await repetir(ja, { pedido_id: dados.pedidoId, item: dados.item, cor: dados.cor, quantidade: dados.quantidade, mapa: {} });
       else await adicionar({ ...dados, arquivo, nome: arquivo.name, personalizada: !!x?.i.medida });
       $("#imp-arquivo").value = "";
@@ -236,16 +260,26 @@
   });
 
   // ---------- Botões da fila ----------
+  // Toma a impressão para si. false = outra pessoa (ou outro clique) já tinha resolvido
+  async function resolver(imp) {
+    const { data, error } = await db.from("impressoes").update({ resolvida: true }).eq("id", imp.id).eq("resolvida", false).in("status", FIM).select();
+    if (error) throw error;
+    imp.resolvida = true;
+    return !!data?.length;
+  }
+  const reabrir = (imp) => mudar(imp, FIM, { resolvida: false });
   async function marcarProntas(imp) {
-    if (!imp.pedido_id) return true;
+    if (!imp.pedido_id) return;
+    await Ped.carregar(); // parte da contagem de agora, não da que estava na tela
     const p = estado.pedidos.find((x) => x.id === imp.pedido_id);
     const it = p && H.lista(p)[imp.item];
-    if (!it || (imp.peca_nome && it.nome !== imp.peca_nome)) {
-      avisar(`O pedido ${imp.pedido_id} mudou. Marque as peças prontas nele.`, true, 7000);
-      return false;
+    if (!it || (imp.peca_id && it.id !== imp.peca_id) || (imp.peca_nome && it.nome !== imp.peca_nome) || (imp.cor && it.cor !== imp.cor)) {
+      const mensagem = `O pedido ${imp.pedido_id} mudou. Marque as peças prontas nele.`;
+      await mudar(imp, FIM, { mensagem });
+      avisar(mensagem, true, 7000);
+      return;
     }
-    await Ped.mudarProducao(p.id, imp.item, imp.quantidade);
-    return true;
+    if (!(await Ped.mudarProducao(p.id, imp.item, imp.quantidade))) throw new Error("as peças não foram marcadas no pedido. Tente de novo");
   }
   const ACOES = {
     liberar: abrirDialogo,
@@ -257,14 +291,18 @@
     feita: (imp) => mudar(imp, ["nova", "pronta"], { status: "concluida", progresso: 100, mensagem: null }),
     certo: async (imp) => {
       // Marca primeiro como conferida: dois cliques não contam as peças duas vezes
-      const { data, error } = await db.from("impressoes").update({ resolvida: true }).eq("id", imp.id).eq("resolvida", false).select();
-      if (error) throw error;
-      imp.resolvida = true;
-      if (data?.length) await marcarProntas(imp);
+      if (!(await resolver(imp))) return;
+      try { await marcarProntas(imp); }
+      catch (e) { await reabrir(imp); throw e; }
     },
     errado: (imp) => mudar(imp, ["concluida"], { status: "falhou", mensagem: "Saiu com defeito." }),
     arquivar: (imp) => mudar(imp, FIM, { resolvida: true }),
-    repetir: async (imp) => { await repetir(imp); if (!imp.resolvida) await mudar(imp, FIM, { resolvida: true }); },
+    repetir: async (imp) => {
+      if (imp.resolvida) return repetir(imp); // cópia de uma antiga
+      if (!(await resolver(imp))) throw new Error("outra pessoa já resolveu essa impressão");
+      try { await repetir(imp); }
+      catch (e) { await reabrir(imp); throw e; }
+    },
     tirar: async (imp) => { if (confirm(`Tirar ${imp.nome} da fila?`)) await mudar(imp, ["nova", "pronta"], { status: "cancelada", resolvida: true }); },
     baixar: async (imp) => {
       const caminho = imp.fatiado || imp.arquivo;
@@ -296,13 +334,13 @@
     const m = mesaDe(liberando, Number($("#imp-mesa").value));
     const lugares = situacao.lugares || [];
     $("#imp-filamentos").innerHTML = (m?.filamentos || []).map((f) => {
-      const servem = lugares.filter((l) => (l.lugar === CARRETEL_EXTERNO ? m.filamentos.length === 1 : l.tipo) && (!l.tipo || !f.tipo || material(l.tipo) === material(f.tipo)));
+      const servem = lugares.filter((l) => (l.lugar !== CARRETEL_EXTERNO || m.filamentos.length === 1) && l.tipo && material(l.tipo) === material(f.tipo));
       const salvo = liberando.mapa?.[f.id];
       // Sugere o mesmo de antes ou o de cor parecida; se nada parece, a pessoa escolhe
       const parecido = servem.filter((l) => l.cor && /^#[0-9a-f]{6}/i.test(f.cor)).map((l) => ({ l, d: distancia(l.cor, f.cor) })).sort((a, b) => a.d - b.d)[0];
       const sugerido = servem.find((l) => l.lugar === salvo)?.lugar ?? (parecido?.d < 60 ? parecido.l.lugar : null);
-      return `<label class="campo"><span>${bolinha(f.cor)}Filamento ${f.id} do arquivo${f.tipo ? `, ${esc(f.tipo)}` : ""}</span>
-        <select data-filamento="${f.id}"><option value="">${servem.length ? "Escolha de onde sai" : `Nenhum ${esc(f.tipo)} na impressora`}</option>${servem.map((l) => `<option value="${l.lugar}" ${l.lugar === sugerido ? "selected" : ""}>${esc(l.nome)}${l.tipo ? `: ${esc(l.tipo)} ${esc(l.cor)}` : ""}</option>`).join("")}</select></label>`;
+      return `<label class="campo"><span>${bolinha(f.cor)}Filamento ${esc(f.id)} do arquivo${f.tipo ? `, ${esc(f.tipo)}` : ""}</span>
+        <select data-filamento="${esc(f.id)}"><option value="">${servem.length ? "Escolha de onde sai" : `Nenhum ${esc(f.tipo)} na impressora`}</option>${servem.map((l) => `<option value="${esc(l.lugar)}" ${l.lugar === sugerido ? "selected" : ""}>${esc(l.nome)}: ${esc(l.tipo)} ${esc(l.cor)}</option>`).join("")}</select></label>`;
     }).join("") || `<p class="dica erro">O arquivo não diz qual filamento usa. Fatie de novo no Bambu Studio.</p>`;
     conferirDialogo();
   }
@@ -317,7 +355,7 @@
     $("#imp-dialogo-titulo").textContent = `Imprimir ${imp.nome}`;
     $("#imp-dialogo-resumo").textContent = conta(imp);
     $("#imp-mesa-campo").hidden = mesas.length < 2;
-    $("#imp-mesa").innerHTML = mesas.map((m) => `<option value="${m.indice}" ${m.indice === imp.mesa ? "selected" : ""}>Mesa ${m.indice}</option>`).join("");
+    $("#imp-mesa").innerHTML = mesas.map((m) => `<option value="${esc(m.indice)}" ${m.indice === imp.mesa ? "selected" : ""}>Mesa ${esc(m.indice)}</option>`).join("");
     $("#imp-mesa-vazia").checked = false;
     desenharFilamentos();
     dlg.showModal();
@@ -375,5 +413,5 @@
     fila = []; situacao = null;
     antigo?.();
   })(O.ganchos.sair);
-  O.impressora = { adicionar };
+  O.impressora = { adicionar, podeColocar };
 })();

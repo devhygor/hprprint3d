@@ -20,20 +20,29 @@ class ErroImpressora(Exception):
     """Problema com a impressora, com um texto que faz sentido na oficina."""
 
 
-def _tls():
+def buscar_certificados(ip, porta_mqtt=8883, porta_ftp=990):
+    """Certificados que a impressora mostra agora, para guardar e exigir os mesmos dali em diante."""
+    try:
+        return "".join(dict.fromkeys(ssl.get_server_certificate((ip, porta), timeout=10) for porta in (porta_mqtt, porta_ftp)))
+    except OSError as e:
+        raise ErroImpressora(f"Não encontrei a impressora em {ip} ({e}).") from None
+
+
+def _tls(certificados):
     # O certificado da impressora é assinado pela própria Bambu, então não dá para conferir como o de um site.
-    # A conversa fica dentro da rede de casa e exige o código de acesso.
-    contexto = ssl.create_default_context()
+    # Em vez disso, só aceita o que foi guardado na primeira conexão: outro aparelho na rede não se passa por ela.
+    contexto = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     contexto.check_hostname = False
-    contexto.verify_mode = ssl.CERT_NONE
+    contexto.verify_flags |= 0x80000  # VERIFY_X509_PARTIAL_CHAIN: confia no certificado guardado, sem precisar da autoridade
+    contexto.load_verify_locations(cadata=certificados)
     return contexto
 
 
 class _FTPS(ftplib.FTP_TLS):
-    """FTPS implícito (porta 990). Na A1, o canal de dados com TLS pode travar: aí vai sem TLS só nele."""
+    """FTPS implícito (porta 990)."""
 
-    def __init__(self, dados_com_tls):
-        super().__init__(context=_tls())
+    def __init__(self, contexto, dados_com_tls):
+        super().__init__(context=contexto)
         self.dados_com_tls = dados_com_tls
 
     def connect(self, host="", port=990, timeout=60, source_address=None):
@@ -66,9 +75,11 @@ def mapear(filamentos, mapa, lugares):
         if isinstance(lugar, bool) or not isinstance(lugar, int) or lugar not in por_lugar:
             raise ErroImpressora(f"Falta escolher de onde sai o filamento {f['id']} do arquivo.")
         carregado = por_lugar[lugar]
-        if lugar != CARRETEL_EXTERNO and not carregado["tipo"]:
-            raise ErroImpressora(f"{carregado['nome']} está sem filamento.")
-        if carregado["tipo"] and f["tipo"] and _material(carregado["tipo"]) != _material(f["tipo"]):
+        if not carregado["tipo"]:
+            raise ErroImpressora(f"A impressora não sabe o filamento de {carregado['nome']}. Escolha o material na tela dela e tente de novo.")
+        if not f["tipo"]:
+            raise ErroImpressora("O arquivo não diz o material do filamento. Fatie de novo no Bambu Studio.")
+        if _material(carregado["tipo"]) != _material(f["tipo"]):
             raise ErroImpressora(f"O arquivo pede {f['tipo']}, mas em {carregado['nome']} está {carregado['tipo']}.")
         escolhas[f["id"]] = lugar
     externos = [l for l in escolhas.values() if l == CARRETEL_EXTERNO]
@@ -84,21 +95,22 @@ def mapear(filamentos, mapa, lugares):
 
 
 def _material(tipo):
-    letras = "".join(c if c.isalnum() else " " for c in tipo.upper()).split()
-    return letras[0] if letras else ""
+    # PLA e PLA-CF são materiais diferentes: compara o nome inteiro
+    return " ".join(tipo.upper().split())
 
 
 class Impressora:
-    def __init__(self, ip, serial, codigo, porta_mqtt=8883, porta_ftp=990):
+    def __init__(self, ip, serial, codigo, certificados, dados_sem_tls=False, porta_mqtt=8883, porta_ftp=990):
         import paho.mqtt.client as mqtt  # só aqui, para a simulação rodar sem instalar nada
 
         self.ip, self.codigo, self.porta_ftp = ip, codigo, porta_ftp
+        self.dados_sem_tls, self._contexto = dados_sem_tls, _tls(certificados)
         self.estado, self.visto, self.recusa = {}, 0.0, ""
         self._trava = threading.Lock()
         self._pedir, self._ouvir = f"device/{serial}/request", f"device/{serial}/report"
         self._mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, protocol=mqtt.MQTTv311)
         self._mqtt.username_pw_set(USUARIO, codigo)
-        self._mqtt.tls_set_context(_tls())
+        self._mqtt.tls_set_context(self._contexto)
         self._mqtt.on_connect = self._conectou
         self._mqtt.on_message = self._chegou
         self._mqtt.reconnect_delay_set(2, 60)
@@ -164,26 +176,26 @@ class Impressora:
 
     def enviar(self, caminho, nome):
         """Copia o arquivo para o cartão da impressora e confere o tamanho."""
-        ultimo = None
-        for com_tls in (True, False):
-            try:
-                self._subir(caminho, nome, com_tls)
-                return
-            except ftplib.error_perm as e:
-                if str(e).startswith("530"):
-                    raise ErroImpressora("A impressora recusou o código de acesso. Confira o código na tela dela.") from None
-                ultimo = e
-            except (OSError, EOFError, ftplib.Error) as e:
-                ultimo = e
-        raise ErroImpressora(f"Não consegui copiar o arquivo para a impressora. Confira se ela está com o cartão microSD. ({ultimo})")
+        try:
+            self._subir(caminho, nome, not self.dados_sem_tls)
+        except ssl.SSLCertVerificationError:
+            raise ErroImpressora("O certificado da impressora mudou. Se foi atualização ou troca dela, rode com --configurar.") from None
+        except (OSError, EOFError, ftplib.Error) as e:
+            if str(e).startswith("530"):
+                raise ErroImpressora("A impressora recusou o código de acesso. Confira o código na tela dela.") from None
+            raise ErroImpressora(f'Não consegui copiar o arquivo para a impressora. Confira o cartão microSD e veja "Se a cópia do arquivo falhar" no LEIA-ME. ({e})') from None
 
     def _subir(self, caminho, nome, com_tls):
         tamanho = os.path.getsize(caminho)
-        ftp = _FTPS(com_tls)
+        ftp = _FTPS(self._contexto, com_tls)
         try:
             ftp.connect(self.ip, self.porta_ftp)
             ftp.login(USUARIO, self.codigo)  # FTP_TLS.login só negocia TLS quando o canal ainda não tem
-            ftp.prot_p()
+            if com_tls:
+                ftp.prot_p()
+            else:
+                ftp.voidcmd("PBSZ 0")  # pedido pela norma antes do PROT; prot_p já manda sozinho
+                ftp.prot_c()
             ftp.voidcmd("TYPE I")
             with open(caminho, "rb") as f, ftp.transfercmd(f"STOR /{nome}") as canal:
                 while parte := f.read(64 * 1024):
