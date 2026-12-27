@@ -194,15 +194,23 @@
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-ch3d]");
     if (!b) return;
-    const pedido = b.dataset.pedido ? estado.pedidos.find((x) => x.id === b.dataset.pedido) : atual;
+    const noEditor = atual;
+    const pedidoAgora = () => (b.dataset.pedido ? estado.pedidos.find((x) => x.id === b.dataset.pedido) : noEditor);
+    let pedido = pedidoAgora();
     const k = Number(b.dataset.item);
-    const i = H.lista({ itens: pedido?.itens || [] })[k];
+    let i = H.lista({ itens: pedido?.itens || [] })[k];
     if (!i) return;
+    if (b.dataset.ch3d === "impressora" && !pedido.id) { avisar("Salve o pedido antes de mandar para a impressora.", true); return; }
     const acao = b.dataset.ch3d;
     const texto = b.textContent;
     b.disabled = true;
     b.textContent = "Gerando…";
     try {
+      await CH3D.preparar(i);
+      // A primeira vez baixa o gerador e pode demorar: usa a quantidade de agora, não a de quando clicou
+      pedido = pedidoAgora() || pedido;
+      i = H.lista({ itens: pedido.itens || [] })[k];
+      if (!CH3D.ehChaveiro(i)) throw new Error("esse item mudou. Tente de novo");
       const falta = i.qtd - i.feito || i.qtd; // tudo pronto: refaz a quantidade inteira
       const r = await CH3D.gerar(i, { formato: acao === "stl" ? "stl" : "3mf", qtd: falta, pedido: pedido.id || "" });
       const partes = [];
@@ -476,7 +484,7 @@
     $("#titulo-pedido").textContent = existente ? `Pedido ${existente.id}` : "Novo pedido";
     $("#o-status").innerHTML = STATUS.map((s) => `<option value="${s.id}">${s.nome}</option>`).join("");
     for (const [k, sel] of Object.entries(CAMPOS)) $(sel).value = atual[k] ?? "";
-    $("#o-lista-cores").innerHTML = [...new Set([...estado.pecas.flatMap((p) => p.cores || []), ...CH.CORES].map((c) => c.nome))].map((n) => `<option value="${esc(n)}">`).join("");
+    $("#o-lista-cores").replaceChildren(...[...new Set([...estado.pecas.flatMap((p) => p.cores || []), ...CH.CORES].map((c) => c.nome))].map((n) => new Option("", n)));
     $("#o-lista-pecas").innerHTML = estado.pecas.map((p) => `<option value="${esc(p.nome)}">`).join("");
     $("#o-status-colar").className = "dica";
     $("#o-status-colar").textContent = "Opcional. Se o pedido veio pelo formulário do site, cole a mensagem e os campos se preenchem. Pedido de Instagram, Shopee, pessoalmente etc.: preencha direto abaixo.";
@@ -683,6 +691,9 @@
       if (ic) {
         const fim = `: ${ic.personalizacao?.nome}`;
         if (!chOn.checked && ic.nome.endsWith(fim)) ic.nome = ic.nome.slice(0, -fim.length);
+        // Desmarcou: volta a cor que o item tinha antes de virar chaveiro
+        if (chOn.checked) ic.corAntes = ic.cor || "";
+        else if (ic.personalizacao && ic.cor === CH.textoCor(ic.personalizacao)) ic.cor = ic.corAntes || "";
         ic.personalizacao = chOn.checked ? { tipo: "chaveiro", nome: "", fonte: CH.FONTES[0].id, corBase: corDigitada(""), corNome: corDigitada("") } : null;
         if (chOn.checked && !ic.nome) ic.nome = NOME_CHAVEIRO;
         mexeuNosItens();

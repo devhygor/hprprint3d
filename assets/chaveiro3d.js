@@ -19,6 +19,7 @@
   const ehChaveiro = (item) => item?.personalizacao?.tipo === "chaveiro" && !!String(item.personalizacao.nome || "").trim();
 
   // ---------- Bibliotecas e fontes ----------
+  const ESPERA = 20000; // internet travada: desiste, para o botão voltar e dar para tentar de novo
   const scripts = new Map();
   function carregarScript(global, url) {
     if (raiz[global]) return Promise.resolve();
@@ -26,8 +27,9 @@
       scripts.set(url, new Promise((ok, falha) => {
         const s = document.createElement("script");
         s.src = url;
-        s.onload = ok;
-        s.onerror = () => { scripts.delete(url); s.remove(); falha(new Error("não consegui baixar o gerador 3D. Confira a internet e tente de novo")); };
+        s.onload = () => { clearTimeout(limite); ok(); };
+        s.onerror = () => { clearTimeout(limite); scripts.delete(url); s.remove(); falha(new Error("não consegui baixar o gerador 3D. Confira a internet e tente de novo")); };
+        const limite = setTimeout(s.onerror, ESPERA);
         document.head.append(s);
       }));
     }
@@ -38,7 +40,7 @@
     const f = raiz.HPR_CHAVEIRO.fonteDe(id); // sem fonte válida, a mesma que a prévia mostrou ao cliente
     id = f.id;
     if (!fontes.has(id)) {
-      const p = fetch(f.arquivo).then((r) => {
+      const p = fetch(f.arquivo, { signal: AbortSignal.timeout(ESPERA) }).catch(() => { throw new Error(`não consegui baixar a fonte ${f.nome}. Confira a internet e tente de novo`); }).then((r) => {
         if (!r.ok) throw new Error(`não consegui baixar a fonte ${f.nome}`);
         return r.arrayBuffer();
       }).then((b) => raiz.opentype.parse(b));
@@ -248,7 +250,12 @@
   const escXml = (t) => String(t ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]));
   const n3 = (n) => String(Math.round(n * 1000) / 1000);
   // Cor escrita à mão chega sem hex, e o transparente não tem um: usa um tom só para enxergar na tela do fatiador
-  const corHex = (cor, reserva) => (/^#[0-9a-f]{6}$/i.test(cor?.hex || "") ? cor.hex.toUpperCase() : /^transparente$/i.test(cor?.hex || "") ? "#DCEBF2" : reserva);
+  const corHex = (cor, reserva) => {
+    const hex = String(cor?.hex || "").toUpperCase();
+    if (/^#([0-9A-F]{6}|[0-9A-F]{8})$/.test(hex)) return hex.slice(0, 7);
+    if (/^#[0-9A-F]{3,4}$/.test(hex)) return "#" + [...hex.slice(1, 4)].map((d) => d + d).join("");
+    return hex === "TRANSPARENTE" ? "#DCEBF2" : reserva;
+  };
 
   // Em quantas colunas e linhas as cópias cabem na mesa
   function arrumar(tam, qtd) {
@@ -325,13 +332,18 @@ ${copias.map((c) => `<object id="${c.id}"><metadata key="name" value="${escXml(t
 
   const paraArquivo = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
 
+  // Baixa o que falta (bibliotecas e a fonte do item). Devolve a fonte.
+  async function preparar(item) {
+    await Promise.all(BIBLIOTECAS.map(([g, url]) => carregarScript(g, url)));
+    return carregarFonte(item.personalizacao.fonte);
+  }
+
   // gerar(item, { formato: "3mf" | "stl", qtd, pedido }) =>
   //   { blob, nome (do arquivo), qtd (cópias dentro dele), cabem (cópias por mesa), tamanho: { x, y, z } em mm }
   async function gerar(item, { formato = "3mf", qtd = 1, pedido = "" } = {}) {
     if (!ehChaveiro(item)) throw new Error("esse item não é um chaveiro com nome");
     const p = { ...item.personalizacao, nome: String(item.personalizacao.nome).trim() };
-    await Promise.all(BIBLIOTECAS.map(([g, url]) => carregarScript(g, url)));
-    const fonte = await carregarFonte(p.fonte);
+    const fonte = await preparar(item);
     const faltando = [...new Set([...p.nome].filter((l) => l.trim() && !fonte.charToGlyphIndex(l)))];
     if (faltando.length) throw new Error(`essa fonte não tem ${faltando.map((l) => `"${l}"`).join(", ")}`);
     // Duas letras que se tocam num ponto só deixam a malha com defeito: engrossar centésimos de milímetro junta as duas
@@ -350,5 +362,5 @@ ${copias.map((c) => `<object id="${c.id}"><metadata key="name" value="${escXml(t
     return { blob, nome, qtd: copias, cabem: mesa.cabem, tamanho };
   }
 
-  raiz.HPR_CHAVEIRO3D = { ehChaveiro, gerar, ALTURA_BASE, ALTURA_NOME };
+  raiz.HPR_CHAVEIRO3D = { ehChaveiro, preparar, gerar, ALTURA_BASE, ALTURA_NOME };
 })(typeof window !== "undefined" ? window : globalThis);
