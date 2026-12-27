@@ -7,6 +7,7 @@
   let natalAtivo = false; // faixa de Natal no ar (ver mostrarNatal)
   let pecas = [];
   let filtroAtual = "Todas";
+  let busca = "";
 
   const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -48,17 +49,21 @@
     ? "background:repeating-conic-gradient(#d9d2ff 0 25%, #fff 0 50%) 0 0/8px 8px"
     : `background:${/^#[0-9a-f]{3,8}$/i.test(hex) ? hex : "#999"}`);
   const fmt = (n) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
-  function resumoCaracteristicas(c = {}) {
-    const itens = [];
-    const medidas = [c.largura, c.altura, c.profundidade].filter((x) => Number(x) > 0);
-    if (medidas.length) itens.push(`${medidas.map(fmt).join(" × ")} cm`);
-    if (Number(c.peso) > 0) itens.push(`${fmt(c.peso)} g`);
-    if (c.material) itens.push(c.material);
-    return itens;
-  }
-
-  function desenharGrade() {
-    const lista = pecas.filter((p) => filtroAtual === "Todas" || catsDe(p).includes(filtroAtual));
+  // Busca sem diferenciar acento nem maiúscula: cada palavra precisa aparecer no nome, na categoria ou na descrição
+  const semAcento = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const achou = (p) => {
+    const texto = semAcento([p.nome, p.categoria, p.descricao, p.caracteristicas?.material].join(" "));
+    return semAcento(busca).split(/\s+/).filter(Boolean).every((x) => texto.includes(x));
+  };
+  function desenharGrade(semEntrada) {
+    const lista = pecas.filter((p) => (filtroAtual === "Todas" || catsDe(p).includes(filtroAtual)) && achou(p));
+    const resultado = document.getElementById("busca-resultado");
+    resultado.hidden = !busca;
+    resultado.textContent = busca ? (lista.length ? `${lista.length} ${lista.length > 1 ? "peças" : "peça"} para “${busca}”` : `Nenhuma peça para “${busca}”`) : "";
+    if (!lista.length && pecas.length) {
+      grade.innerHTML = `<div class="vazio"><strong>Não achamos essa peça</strong>Mas dá para fazer sob encomenda: conte a sua ideia que a gente responde com valor e prazo.<a class="botao botao-principal" href="#pedido">Contar minha ideia</a></div>`;
+      return;
+    }
     if (!lista.length) {
       grade.innerHTML = `<div class="vazio" style="grid-column:1/-1"><strong>As peças estão na impressora</strong>Enquanto o catálogo não fica pronto, veja as novidades no nosso Instagram ou peça um orçamento.<br><br><a class="botao botao-principal" href="#pedido">Pedir orçamento</a></div>`;
       return;
@@ -69,21 +74,15 @@
           ? `<img src="${esc(H.miniatura(p.foto))}" alt="${esc(p.nome)}" loading="lazy" decoding="async">`
           : `<span class="sem-foto">Foto em breve</span>`;
         const preco = p.preco ? `<span class="preco"><small>a partir de</small>${brl(Number(p.preco))}</span>` : `<span class="preco"><small>valor</small>Sob consulta</span>`;
-        return `<article class="peca" data-peca="${esc(p.id)}">
+        return `<article class="peca${semEntrada ? " visto" : ""}" data-peca="${esc(p.id)}">
           <a class="peca-foto" href="#peca-${encodeURIComponent(p.id)}" data-detalhe="${esc(p.id)}" aria-label="Ver detalhes de ${esc(p.nome)}">${foto}${p.fotos.length > 1 ? `<span class="peca-qtd-fotos" aria-label="${p.fotos.length} fotos">${p.fotos.length} fotos</span>` : ""}<span class="peca-ver" aria-hidden="true">Ver detalhes</span></a>
           <div class="peca-corpo">
             ${categoriasHtml(p)}
             <h3><a href="#peca-${encodeURIComponent(p.id)}" data-detalhe="${esc(p.id)}">${esc(p.nome)}</a></h3>
-            ${p.descricao ? `<div class="peca-desc-bloco"><p class="peca-desc" id="desc-${esc(p.id)}">${esc(p.descricao)}</p><button type="button" class="ver-mais" data-ver-mais aria-expanded="false" aria-controls="desc-${esc(p.id)}" hidden>Ver mais</button></div>` : ""}
             ${(() => {
               const c = p.caracteristicas || {};
-              const resumo = resumoCaracteristicas(c);
-              const extras = (c.extras || []).slice(0, 4);
-              if (!resumo.length && !extras.length) return "";
-              return `<ul class="peca-carac" aria-label="Características">
-                ${resumo.map((t) => `<li>${esc(t)}</li>`).join("")}
-                ${extras.map((x) => `<li>${esc(x.nome)}${x.valor ? `: ${esc(x.valor)}` : ""}</li>`).join("")}
-              </ul>`;
+              const medidas = [c.largura, c.altura, c.profundidade].filter((x) => Number(x) > 0);
+              return medidas.length ? `<p class="peca-carac">${medidas.map(fmt).join(" × ")} cm</p>` : "";
             })()}
             ${(p.cores || []).length ? `<div class="peca-cores" aria-label="Cores disponíveis: ${esc(p.cores.map((c) => c.nome).join(", "))}">
               ${p.cores.slice(0, 10).map((c) => `<span class="peca-cor" style="${amostraCor(c.hex)}" title="${esc(c.nome)}"></span>`).join("")}
@@ -92,41 +91,93 @@
             </div>` : ""}
             <div class="peca-rodape">
               ${preco}
-              <button type="button" class="botao botao-principal botao-pequeno" data-add="${esc(p.id)}">Adicionar</button>
+              ${p === pecaChaveiro()
+                ? `<a class="botao botao-principal botao-pequeno" href="#chaveiro">Personalizar</a>`
+                : `<button type="button" class="botao botao-principal botao-pequeno" data-add="${esc(p.id)}" aria-label="Adicionar ${esc(p.nome)} ao carrinho">Adicionar</button>`}
             </div>
           </div>
         </article>`;
       })
       .join("");
-    marcarTextosLongos();
   }
 
-  // Mostra "Ver mais" só quando a descrição passa do limite de linhas do card
-  function marcarTextosLongos() {
-    requestAnimationFrame(() => {
-      grade.querySelectorAll(".peca-desc-bloco").forEach((b) => {
-        const p = b.querySelector(".peca-desc");
-        b.querySelector("[data-ver-mais]").hidden = p.scrollHeight <= p.clientHeight + 2;
-      });
-    });
+  let esperaBusca;
+  function buscar(texto) {
+    const nova = texto.trim().slice(0, 60);
+    if (nova === busca) return;
+    busca = nova;
+    if (busca) filtroAtual = "Todas";
+    desenharFiltros();
+    desenharGrade(true);
+    // Quem busca lá do meio da página é levado até os resultados
+    const topo = document.getElementById("pecas").getBoundingClientRect().top;
+    if (busca && (topo < 0 || topo > innerHeight * 0.6)) document.getElementById("pecas").scrollIntoView();
   }
-  window.addEventListener("resize", () => { clearTimeout(marcarTextosLongos.t); marcarTextosLongos.t = setTimeout(marcarTextosLongos, 150); });
+  const campoBusca = document.getElementById("busca-texto");
+  campoBusca.addEventListener("input", () => { clearTimeout(esperaBusca); esperaBusca = setTimeout(() => buscar(campoBusca.value), 180); });
+  document.getElementById("busca").addEventListener("submit", (e) => {
+    e.preventDefault();
+    clearTimeout(esperaBusca);
+    buscar(campoBusca.value);
+    document.getElementById("pecas").scrollIntoView();
+    campoBusca.blur();
+  });
+
+  // Abertura: até três peças de verdade, com foto
+  function desenharAbertura() {
+    const caixa = document.getElementById("heroi-fotos");
+    const comFoto = pecas.filter((p) => p.foto).slice(0, 3);
+    caixa.dataset.n = comFoto.length;
+    caixa.innerHTML = comFoto.length
+      ? comFoto.map((p, i) => `<a href="#peca-${encodeURIComponent(p.id)}" data-detalhe="${esc(p.id)}" aria-label="Ver ${esc(p.nome)}"><img src="${esc(i ? H.miniatura(p.foto) : p.foto)}" alt="${esc(p.nome)}" ${i ? "" : `fetchpriority="high"`}><span aria-hidden="true">${esc(p.nome)}</span></a>`).join("")
+      : `<img class="heroi-logo" src="img/logo.webp" width="512" height="512" alt="Logo da HPR Print 3D">`;
+  }
+  document.getElementById("heroi-fotos").addEventListener("click", (e) => {
+    const d = e.target.closest("[data-detalhe]");
+    if (d) { e.preventDefault(); abrirDetalhe(d.dataset.detalhe, true); }
+  });
 
   grade.addEventListener("click", (e) => {
-    const vm = e.target.closest("[data-ver-mais]");
-    if (vm) {
-      const aberto = vm.getAttribute("aria-expanded") === "true";
-      vm.setAttribute("aria-expanded", String(!aberto));
-      vm.textContent = aberto ? "Ver mais" : "Ver menos";
-      vm.parentElement.classList.toggle("aberta", !aberto);
-      return;
-    }
     const d = e.target.closest("[data-detalhe]");
     if (d) { e.preventDefault(); abrirDetalhe(d.dataset.detalhe, true); }
   });
 
   // ---------- Detalhes da peça ----------
   const dialogo = document.getElementById("detalhe-peca");
+  let pecaAberta = null;
+  let vezFretePeca = 0;
+  // Frete dentro da página da peça. O CEP fica guardado neste aparelho e vale para as outras peças e para o pedido.
+  async function freteDaPeca() {
+    const p = pecaAberta;
+    const campo = dialogo.querySelector('[name="cep-peca"]'), caixa = dialogo.querySelector(".df-resultado");
+    const d = campo.value.replace(/\D/g, "");
+    const vez = (vezFretePeca += 1);
+    if (d.length !== 8) { caixa.innerHTML = `<p class="frete-aviso">Digite os 8 números do CEP.</p>`; return; }
+    caixa.innerHTML = `<p class="frete-carregando">Calculando o frete…</p>`;
+    let r;
+    try {
+      r = await F.simular({ sb, site, cep: d, peca: p, quantidade: 1, lista: null });
+    } catch {
+      if (vez === vezFretePeca) caixa.innerHTML = `<p class="frete-aviso">Não encontramos esse CEP. Confira os números.</p>`;
+      return;
+    }
+    guardarCep(d);
+    if (vez !== vezFretePeca) return; // outra peça ou outro CEP no meio do caminho
+    const local = `${r.endereco.cidade}/${r.endereco.uf}`;
+    caixa.innerHTML = r.opcoes.length
+      ? `<p class="frete-endereco">${esc(local)}</p>
+        <ul class="df-opcoes">${r.opcoes.map((o) => `<li><span class="frete-nome">${esc(o.nome)}${o.prazo ? `<small>${esc(o.prazo)}</small>` : ""}</span><b class="frete-valor">${o.valor > 0 ? brl(o.valor) : "Grátis"}</b></li>`).join("")}</ul>
+        <p class="frete-dica">${r.fonte === "real" ? "Valores dos Correios e transportadoras agora, para uma unidade." : "Valor estimado, para uma unidade."} No pedido o frete é somado para tudo junto.</p>`
+      : `<p class="frete-endereco">${esc(local)}</p><p class="frete-aviso">Para esse endereço a gente calcula o frete junto com o orçamento, pelo WhatsApp.</p>`;
+  }
+  dialogo.addEventListener("submit", (e) => { if (e.target.matches("[data-frete-detalhe]")) { e.preventDefault(); freteDaPeca(); } });
+  dialogo.addEventListener("input", (e) => {
+    if (!e.target.matches('[name="cep-peca"]')) return;
+    e.target.value = mascaraCep(e.target.value);
+    if (e.target.value.length === 9) freteDaPeca();
+    else { vezFretePeca += 1; dialogo.querySelector(".df-resultado").innerHTML = ""; }
+  });
+
   function abrirDetalhe(id, mudarEndereco) {
     const p = pecas.find((x) => x.id === id);
     if (!p) return;
@@ -140,6 +191,7 @@
       ...(c.extras || []).map((x) => [x.nome, x.valor || "Sim"]),
     ].filter(Boolean);
     const cores = p.cores || [];
+    const ehChaveiro = p === pecaChaveiro();
     dialogo.querySelector(".detalhe-conteudo").innerHTML = `
       ${galeriaHtml(p)}
       <div class="detalhe-info">
@@ -147,16 +199,31 @@
         <h2 id="detalhe-titulo">${esc(p.nome)}</h2>
         <p class="detalhe-preco">${p.preco ? `<small>a partir de</small>${brl(Number(p.preco))}` : `<small>valor</small>Sob consulta`}</p>
         ${p.descricao ? `<div class="detalhe-desc">${esc(p.descricao).split(/\n{2,}/).map((par) => `<p>${par.replace(/\n/g, "<br>")}</p>`).join("")}</div>` : ""}
+        ${cores.length && !ehChaveiro ? `<fieldset class="detalhe-grupo"><legend>Cor</legend>
+          <div class="ci-cores">${cores.map((cor) => `<button type="button" class="ci-chip" data-cor-detalhe="${esc(cor.nome)}" aria-pressed="false"><span class="peca-cor" style="${amostraCor(cor.hex)}"></span>${esc(cor.nome)}</button>`).join("")}</div>
+          ${c.outrasCores ? `<p class="detalhe-obs">Quer outra cor? Adicione e escreva a cor no carrinho.</p>` : ""}</fieldset>` : ""}
+        <div class="detalhe-frete">
+          <form class="df-linha" data-frete-detalhe novalidate>
+            <label class="campo-pedido">Entrega para o CEP
+              <input name="cep-peca" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9" value="${esc(cepSalvo())}">
+            </label>
+            <button type="submit" class="botao botao-contorno">Calcular</button>
+          </form>
+          <div class="df-resultado" aria-live="polite"></div>
+        </div>
         ${linhas.length ? `<h3>Características</h3>
           <dl class="detalhe-tabela">${linhas.map(([k, v, obs]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}${obs ? `<small>${esc(obs)}</small>` : ""}</dd></div>`).join("")}</dl>` : ""}
-        ${cores.length ? `<h3>Cores disponíveis</h3>
-          <ul class="detalhe-cores">${cores.map((cor) => `<li><span class="peca-cor" style="${amostraCor(cor.hex)}"></span>${esc(cor.nome)}</li>`).join("")}</ul>
-          ${c.outrasCores ? `<p class="detalhe-obs">Outras cores sob encomenda, é só pedir.</p>` : ""}` : ""}
-        <button type="button" class="botao botao-principal detalhe-pedir" data-add="${esc(p.id)}">Adicionar ao carrinho</button>
+        <div class="detalhe-acoes">
+          ${ehChaveiro ? `<button type="button" class="botao botao-principal" data-personalizar>Escrever o nome e ver como fica</button>`
+            : `<button type="button" class="botao botao-principal" data-add="${esc(p.id)}">Adicionar ao carrinho</button>`}
+          <a class="botao botao-contorno" href="${esc(linkPedido(p.nome))}" target="_blank" rel="noopener">Tirar dúvida</a>
+        </div>
       </div>`;
+    pecaAberta = p;
     if (!dialogo.open) dialogo.showModal();
     dialogo.querySelector(".detalhe-conteudo").scrollTop = 0;
     prepararGaleria();
+    if (cepSalvo()) freteDaPeca();
     if (mudarEndereco) history.pushState({ peca: id }, "", `#peca-${encodeURIComponent(id)}`);
     document.title = `${p.nome} | HPR Print 3D`;
   }
@@ -236,18 +303,26 @@
   dialogo.addEventListener("click", (e) => {
     if (e.target === dialogo || e.target.closest("[data-fechar]")) { fecharDetalhe(true); return; }
     const b = e.target.closest("[data-add]");
-    if (b) { adicionar(b.dataset.add); fecharDetalhe(true); }
+    if (b) { adicionar(b.dataset.add, dialogo.querySelector('[data-cor-detalhe][aria-pressed="true"]')?.dataset.corDetalhe); fecharDetalhe(true); return; }
+    const cor = e.target.closest("[data-cor-detalhe]");
+    if (cor) {
+      const marcada = cor.getAttribute("aria-pressed") === "true";
+      dialogo.querySelectorAll("[data-cor-detalhe]").forEach((x) => x.setAttribute("aria-pressed", String(x === cor && !marcada)));
+      return;
+    }
+    if (e.target.closest("[data-personalizar]")) { fecharDetalhe(true); irPara("chaveiro"); }
   });
   dialogo.addEventListener("cancel", (e) => { e.preventDefault(); fecharDetalhe(true); });
   window.addEventListener("popstate", () => {
     const m = location.hash.match(/^#peca-(.+)$/);
-    if (m) abrirDetalhe(decodeURIComponent(m[1]), false); else fecharDetalhe(false);
+    if (m) abrirDetalhe(decodeURIComponent(m[1]), false); else { fecharDetalhe(false); if (location.hash === "#carrinho") abrirCarrinho(); }
   });
 
   filtros.addEventListener("click", (e) => {
     const b = e.target.closest("[data-cat]");
     if (!b) return;
     filtroAtual = b.dataset.cat;
+    busca = campoBusca.value = "";
     desenharFiltros();
     desenharGrade();
   });
@@ -301,6 +376,7 @@
     const cat = todasCats().find(ehNatal);
     if (!cat || e.currentTarget.target === "_blank") return;
     filtroAtual = cat;
+    busca = campoBusca.value = "";
     desenharFiltros();
     desenharGrade();
   });
@@ -308,9 +384,24 @@
   // ---------- Carrinho ----------
   const numeroZap = () => String(site.whatsapp || "5561981600889").replace(/\D/g, "");
   const H = window.HPR_ITENS;
+  const C = window.HPR_CHAVEIRO;
   const CHAVE_CARRINHO = "hpr-carrinho";
+  const CHAVE_CEP = "hpr-cep";
+  const mascaraCep = (v) => { const d = String(v || "").replace(/\D/g, "").slice(0, 8); return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d; };
+  const cepSalvo = () => { try { const c = mascaraCep(localStorage.getItem(CHAVE_CEP)); return c.length === 9 ? c : ""; } catch { return ""; } };
+  const guardarCep = (c) => { try { localStorage.setItem(CHAVE_CEP, mascaraCep(c)); } catch {} };
+  const irPara = (id) => document.getElementById(id).scrollIntoView({ behavior: semMovimento.matches ? "auto" : "smooth" });
+
+  // Peça do catálogo que é o chaveiro com nome. Sem ela no catálogo, o chaveiro continua disponível, com valor sob consulta.
+  const CHAVEIRO_AVULSO = { id: "chaveiro-nome", nome: "Chaveiro com nome", fotos: [], foto: "", cores: [], caracteristicas: { largura: 10, altura: 4, profundidade: 0.6, peso: 15 } };
+  // "Chaveiro com nome" ganha de "Chaveiro de Natal com nome" e de "Chaveiro personalizado".
+  const pecaChaveiro = () => {
+    const l = pecas.filter((p) => /chaveiro/i.test(p.nome));
+    return l.find((p) => /\bnomes?\b/i.test(p.nome) && !/natal|cart/i.test(p.nome)) || l.find((p) => /\bnomes?\b/i.test(p.nome)) || l.find((p) => /personaliz/i.test(p.nome)) || null;
+  };
+  const nomeItem = (i) => { const p = pecaDe(i.id); return i.personalizacao ? `${p?.nome || CHAVEIRO_AVULSO.nome}: ${i.personalizacao.nome}` : p?.nome || i.nome; };
   const MAX_ITENS = 30;
-  let carrinho = []; // { id, nome, qtd, cor, medida? }  (medida = { largura, altura, profundidade, obs } em texto)
+  let carrinho = []; // { id, nome, qtd, cor, medida?, personalizacao? }  (medida = { largura, altura, profundidade, obs } em texto; personalizacao: ver itens.js)
   let pecaDoPedido = null; // peça do catálogo escolhida (para as medidas do frete)
   const qtdLimite = (v) => Math.min(99, Math.max(1, parseInt(v, 10) || 1));
   const lerSalvo = (texto) => {
@@ -321,13 +412,15 @@
         if (i.medida && typeof i.medida === "object") {
           item.medida = { largura: String(i.medida.largura ?? ""), altura: String(i.medida.altura ?? ""), profundidade: String(i.medida.profundidade ?? ""), obs: String(i.medida.obs ?? "").slice(0, 200) };
         }
+        const pers = H.personalizacaoDe(i.personalizacao);
+        if (pers) { pers.nome = C.limpar(pers.nome).trim(); if (pers.nome) item.personalizacao = pers; }
         return item;
       }) : [];
     } catch { return []; }
   };
   try { carrinho = lerSalvo(localStorage.getItem(CHAVE_CARRINHO)); } catch {}
   const guardarCarrinho = () => { try { localStorage.setItem(CHAVE_CARRINHO, JSON.stringify(carrinho)); } catch {} };
-  const pecaDe = (id) => pecas.find((x) => x.id === id);
+  const pecaDe = (id) => pecas.find((x) => x.id === id) || (id === CHAVEIRO_AVULSO.id ? CHAVEIRO_AVULSO : undefined);
   const totalUnidades = () => carrinho.reduce((s, i) => s + i.qtd, 0);
 
   // Cor: bolinhas do catálogo (pode marcar mais de uma) + campo livre para outra cor. Tudo vira o texto "Azul, Branco, verde-água".
@@ -353,18 +446,19 @@
   const dlgCarrinho = document.getElementById("carrinho");
   const formPedido = document.getElementById("form-pedido");
 
-  function adicionar(id) {
+  function adicionar(id, cor = "") {
     const p = pecaDe(id);
     if (!p) return;
-    const existente = carrinho.find((i) => i.id === id && !i.cor && !i.medida);
+    const existente = carrinho.find((i) => i.id === id && i.cor === cor && !i.medida && !i.personalizacao);
     if (existente) existente.qtd = qtdLimite(existente.qtd + 1);
     else if (carrinho.length >= MAX_ITENS) { avisarCarrinho("O carrinho está cheio. Finalize este pedido e faça outro para o resto."); return; }
-    else carrinho.push({ id, nome: p.nome, qtd: 1, cor: "" });
+    else carrinho.push({ id, nome: p.nome, qtd: 1, cor });
     guardarCarrinho();
     desenharCarrinho();
-    window.hprMov?.pulsar(document.getElementById("carrinho-qtd"));
+    pulsarContador();
     avisarCarrinho(`${p.nome} está no carrinho`, true);
   }
+  const pulsarContador = () => document.querySelectorAll("[data-carrinho-qtd]").forEach((el) => window.hprMov?.pulsar(el));
   let tempoToast;
   function avisarCarrinho(texto, comLink) {
     const t = document.getElementById("toast-carrinho");
@@ -380,10 +474,8 @@
 
   function desenharCarrinho() {
     const n = totalUnidades();
-    const contagem = document.getElementById("carrinho-qtd");
-    contagem.textContent = n;
-    contagem.hidden = !n;
-    document.getElementById("abrir-carrinho").setAttribute("aria-label", n ? `Carrinho, ${n} ${n > 1 ? "itens" : "item"}` : "Carrinho");
+    document.querySelectorAll("[data-carrinho-qtd]").forEach((el) => { el.textContent = n; el.hidden = !n; });
+    document.querySelectorAll("[data-abrir-carrinho]").forEach((el) => el.setAttribute("aria-label", n ? `Carrinho, ${n} ${n > 1 ? "itens" : "item"}` : "Carrinho"));
 
     // No formulário: o resumo do carrinho entra no lugar dos campos de peça, quantidade e cor
     const vazio = !carrinho.length;
@@ -406,7 +498,7 @@
         const padrao = tamanhoPadrao(p);
         const preco = temMedida(i) ? "Valor sob orçamento" : Number(p?.preco) > 0 ? brl(Number(p.preco) * i.qtd) : "Sob consulta";
         return `<div class="carrinho-item" data-k="${k}">
-          <div class="ci-foto">${p?.foto ? `<img src="${esc(H.miniatura(p.foto))}" alt="" loading="lazy">` : ""}</div>
+          <div class="ci-foto${i.personalizacao ? " ci-chaveiro" : ""}">${i.personalizacao ? "" : p?.foto ? `<img src="${esc(H.miniatura(p.foto))}" alt="" loading="lazy">` : ""}</div>
           <div class="ci-corpo">
             <strong>${esc(i.nome)}</strong>
             <span class="ci-preco">${preco}</span>
@@ -415,7 +507,7 @@
             <button type="button" data-menos aria-label="Diminuir">−</button><output>${i.qtd}</output><button type="button" data-mais aria-label="Aumentar">+</button>
           </div>
           <button type="button" class="ci-remover" data-remover-item aria-label="Remover ${esc(i.nome)}">×</button>
-          <div class="ci-opcoes">
+          ${i.personalizacao ? opcoesChaveiro(i) : `<div class="ci-opcoes">
             <div class="ci-bloco">
               <span class="ci-rotulo">Cor <small>${cores.length ? "toque nas bolinhas (pode escolher mais de uma)" : "escreva a cor que você quer"}</small></span>
               ${cores.length ? `<div class="ci-cores">${cores.map((c) => `<button type="button" class="ci-chip" data-cor-nome="${esc(c.nome)}" aria-pressed="${sel.includes(c.nome)}"><span class="peca-cor" style="${amostraCor(c.hex)}"></span>${esc(c.nome)}</button>`).join("")}</div>` : ""}
@@ -433,7 +525,7 @@
                 <p class="ci-aprovacao">Medida diferente muda o material, o tempo de impressão e o custo. Por isso o orçamento passa por aprovação nossa antes de você pagar ou de a gente começar.</p>
               </div>` : ""}
             </div>
-          </div>
+          </div>`}
         </div>`;
       }).join("");
       const contaveis = carrinho.filter((i) => !temMedida(i));
@@ -442,6 +534,7 @@
       document.getElementById("carrinho-total").innerHTML = soma > 0
         ? `${todosComPreco ? "Estimativa das peças" : "Estimativa (sem as peças sob consulta ou com medida personalizada)"}: <b>${brl(soma)}</b><small>Confirmamos o valor final, com cor e tamanho, antes de começar.</small>`
         : `<small>Confirmamos o valor, a cor e o prazo antes de começar a imprimir.</small>`;
+      desenharChaveirosDoCarrinho();
     } else {
       lista.innerHTML = `<div class="vazio"><strong>Seu carrinho está vazio</strong>Toque em “Adicionar” nas peças que quiser levar. Dá para juntar várias num pedido só.</div>`;
       document.getElementById("carrinho-total").innerHTML = "";
@@ -450,9 +543,9 @@
     atualizarFreteDoCarrinho();
   }
 
-  function abrirCarrinho() { desenharCarrinho(); if (!dlgCarrinho.open) dlgCarrinho.showModal(); }
+  function abrirCarrinho() { if (location.hash === "#carrinho") history.replaceState({}, "", location.pathname + location.search); desenharCarrinho(); if (!dlgCarrinho.open) dlgCarrinho.showModal(); }
   function fecharCarrinho() { if (dlgCarrinho.open) dlgCarrinho.close(); }
-  document.getElementById("abrir-carrinho").addEventListener("click", abrirCarrinho);
+  document.querySelectorAll("[data-abrir-carrinho]").forEach((el) => el.addEventListener("click", abrirCarrinho));
   document.getElementById("editar-carrinho").addEventListener("click", abrirCarrinho);
   dlgCarrinho.addEventListener("click", (e) => {
     if (e.target === dlgCarrinho || e.target.closest("[data-fechar-carrinho]")) { fecharCarrinho(); return; }
@@ -463,7 +556,8 @@
     if (!i) return;
     if (e.target.closest("[data-mais]")) i.qtd = qtdLimite(i.qtd + 1);
     else if (e.target.closest("[data-menos]")) i.qtd = qtdLimite(i.qtd - 1);
-    else if (e.target.closest("[data-remover-item]")) carrinho.splice(k, 1);
+    else if (e.target.closest("[data-remover-item]")) { carrinho.splice(k, 1); if (editando !== null) { editando = null; desenharChaveiro(); } }
+    else if (e.target.closest("[data-editar-chaveiro]")) { fecharCarrinho(); editarChaveiro(k); return; }
     else if (e.target.closest("[data-cor-nome]")) {
       const nome = e.target.closest("[data-cor-nome]").dataset.corNome;
       const { sel, livre } = partesCor(i);
@@ -500,12 +594,16 @@
   document.getElementById("carrinho-finalizar").addEventListener("click", () => {
     if (!conferirMedidas()) return;
     fecharCarrinho();
-    document.getElementById("pedido").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    irPara("pedido");
+    if (!freteAtual) usarCepSalvo();
     setTimeout(() => formPedido.querySelector('[name="nome"]').focus({ preventScroll: true }), 400);
   });
   // Peças que saíram do catálogo (ou mudaram de nome) são acertadas quando o catálogo chega
   function acertarCarrinho() {
-    carrinho = carrinho.filter((i) => pecaDe(i.id)).map((i) => ({ ...i, nome: pecaDe(i.id).nome }));
+    // Chaveiro já montado passa para a peça do catálogo quando ela existe, e continua no carrinho quando ela sai
+    const idChaveiro = pecaChaveiro()?.id || CHAVEIRO_AVULSO.id;
+    carrinho.forEach((i) => { if (i.personalizacao) i.id = idChaveiro; });
+    carrinho = carrinho.filter((i) => pecaDe(i.id)).map((i) => ({ ...i, nome: nomeItem(i) }));
     guardarCarrinho();
     desenharCarrinho();
   }
@@ -513,6 +611,7 @@
   window.addEventListener("storage", (e) => {
     if (e.key !== CHAVE_CARRINHO) return;
     carrinho = lerSalvo(e.newValue);
+    if (editando !== null) { editando = null; desenharChaveiro(); }
     desenharCarrinho();
   });
 
@@ -520,6 +619,115 @@
     const b = e.target.closest("[data-add]");
     if (b) adicionar(b.dataset.add);
   });
+
+  // ---------- Chaveiro com nome ----------
+  const $c = (id) => document.getElementById("chaveiro-" + id);
+  let chav = { nome: "", fonte: C.FONTES[0].id, corNome: null, corBase: null };
+  let editando = null; // posição no carrinho do chaveiro que está sendo trocado
+  let vezPrevia = 0;
+  // Duas cores no mínimo, senão nome e base ficam iguais; "transparente" e cores sem amostra também valem
+  const coresChaveiro = () => { const l = (pecaChaveiro()?.cores || []).filter((c) => c?.nome); return l.length > 1 ? l : C.CORES; };
+
+  function prepararChaveiro() {
+    const cores = coresChaveiro();
+    const achar = (c) => c && cores.find((x) => x.nome === c.nome);
+    const corNome = achar(chav.corNome) || cores.find((c) => /branc/i.test(c.nome)) || cores[0];
+    const corBase = achar(chav.corBase) || cores.find((c) => /rosa/i.test(c.nome) && c !== corNome) || cores.find((c) => c !== corNome);
+    chav = { ...chav, corNome, corBase };
+    $c("nome").maxLength = C.MAX_LETRAS;
+    C.FONTES.forEach((f) => C.carregarFonte(f.id).catch(() => {})); // os botões mostram cada letra
+    $c("dica").textContent = `Até ${C.MAX_LETRAS} letras. Vale acento, número, espaço e & . - '`;
+    desenharChaveiro();
+  }
+  function desenharChaveiro() {
+    const chips = (qual) => coresChaveiro().map((c, k) => `<button type="button" class="ci-chip" data-${qual}="${k}" aria-pressed="${c.nome === chav[qual === "cor-nome" ? "corNome" : "corBase"]?.nome}"><span class="peca-cor" style="${amostraCor(c.hex)}"></span>${esc(c.nome)}</button>`).join("");
+    $c("cor-nome").innerHTML = chips("cor-nome");
+    $c("cor-base").innerHTML = chips("cor-base");
+    $c("fontes").innerHTML = C.FONTES.map((f) => `<button type="button" class="chaveiro-fonte" data-fonte="${f.id}" aria-pressed="${f.id === chav.fonte}" style="font-family:'chaveiro-${f.id}',var(--font-body)">${esc(f.nome)}</button>`).join("");
+    const p = pecaChaveiro();
+    $c("preco").innerHTML = Number(p?.preco) > 0 ? `<small>a partir de</small>${brl(Number(p.preco))}` : `<small>valor</small>Sob consulta`;
+    $c("adicionar").textContent = editando === null ? "Adicionar ao carrinho" : "Salvar no carrinho";
+    desenharPrevia();
+  }
+  async function desenharPrevia() {
+    const vez = (vezPrevia += 1);
+    const nome = chav.nome.trim();
+    const mesma = chav.corNome?.nome === chav.corBase?.nome;
+    $c("aviso").hidden = !mesma;
+    if (mesma) $c("aviso").textContent = "Com a mesma cor nos dois, o nome aparece só pelo relevo.";
+    try { await C.carregarFonte(chav.fonte); } catch {
+      if (vez === vezPrevia) $c("tamanho").textContent = "Não deu para carregar essa letra agora. O pedido funciona do mesmo jeito.";
+      return;
+    }
+    if (vez !== vezPrevia) return;
+    const p = { ...chav, nome: nome || "Helena" };
+    const m = C.medir(p.nome, p.fonte);
+    $c("mesa").innerHTML = C.svg(p);
+    $c("tamanho").textContent = `${nome ? "" : "Exemplo. "}Cerca de ${fmt(m.comprimento / 10)} cm de comprimento, com a argola.${m.corpo < 14 ? " Nome comprido deixa a letra pequena: um mais curto sai mais nítido." : ""}`;
+  }
+  $c("nome").addEventListener("input", (e) => {
+    const limpo = C.limpar(e.target.value);
+    if (limpo !== e.target.value && !e.isComposing) e.target.value = limpo;
+    chav.nome = limpo;
+    e.target.removeAttribute("aria-invalid");
+    desenharPrevia();
+  });
+  document.getElementById("form-chaveiro").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fonte], [data-cor-nome], [data-cor-base]");
+    if (!b) return;
+    const d = b.dataset;
+    if (d.fonte) chav.fonte = d.fonte;
+    else if (d.corNome !== undefined) chav.corNome = coresChaveiro()[Number(d.corNome)];
+    else chav.corBase = coresChaveiro()[Number(d.corBase)];
+    b.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    desenharPrevia();
+  });
+  document.getElementById("form-chaveiro").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const pers = H.personalizacaoDe({ tipo: "chaveiro", ...chav });
+    if (!pers) {
+      $c("aviso").textContent = "Escreva o nome que vai no chaveiro.";
+      $c("aviso").hidden = false;
+      $c("nome").setAttribute("aria-invalid", "true");
+      $c("nome").focus();
+      return;
+    }
+    const item = { id: (pecaChaveiro() || CHAVEIRO_AVULSO).id, qtd: 1, cor: C.textoCor(pers), personalizacao: pers };
+    item.nome = nomeItem(item);
+    const trocar = editando !== null && carrinho[editando]?.personalizacao;
+    const igual = carrinho.find((i) => JSON.stringify(i.personalizacao) === JSON.stringify(pers));
+    if (trocar) carrinho[editando] = { ...item, qtd: carrinho[editando].qtd };
+    else if (igual) igual.qtd = qtdLimite(igual.qtd + 1);
+    else if (carrinho.length >= MAX_ITENS) { avisarCarrinho("O carrinho está cheio. Finalize este pedido e faça outro para o resto."); return; }
+    else carrinho.push(item);
+    editando = null;
+    chav.nome = $c("nome").value = "";
+    guardarCarrinho();
+    desenharCarrinho();
+    desenharChaveiro();
+    pulsarContador();
+    avisarCarrinho(trocar ? `Chaveiro ${pers.nome} atualizado` : `Chaveiro ${pers.nome} está no carrinho`, true);
+  });
+  function editarChaveiro(k) {
+    const p = carrinho[k]?.personalizacao;
+    if (!p) return;
+    editando = k;
+    chav = { ...chav, nome: C.limpar(p.nome), fonte: C.fonteDe(p.fonte).id, corNome: p.corNome, corBase: p.corBase };
+    $c("nome").value = chav.nome;
+    prepararChaveiro();
+    irPara("chaveiro");
+  }
+  const opcoesChaveiro = (i) => `<div class="ci-opcoes ci-personalizado">
+      <p>Letra ${esc(C.fonteDe(i.personalizacao.fonte).nome)}. ${esc(i.cor)}.</p>
+      <button type="button" class="botao-link-inline" data-editar-chaveiro>Trocar nome, letra ou cor</button>
+    </div>`;
+  function desenharChaveirosDoCarrinho() {
+    document.querySelectorAll("#carrinho-lista [data-k]").forEach((linha) => {
+      const p = carrinho[Number(linha.dataset.k)]?.personalizacao;
+      const caixa = linha.querySelector(".ci-chaveiro");
+      if (p && caixa) C.carregarFonte(p.fonte).then(() => { caixa.innerHTML = C.svg(p, { folga: 3 }); }).catch(() => {});
+    });
+  }
 
   // ---------- Sessão do cliente (se ele entrou em "Meus pedidos") ----------
   function sessaoCliente() {
@@ -535,7 +743,6 @@
     const form = document.getElementById("form-pedido");
     if (!form.email.value) form.email.value = cliente.email || "";
     if (!form.nome.value) form.nome.value = cliente.nome || "";
-    document.getElementById("link-conta-texto").textContent = "Minha conta";
     document.getElementById("link-conta").title = "Ver seus pedidos";
   }
 
@@ -638,9 +845,8 @@
   let freteEscolhido = null;
   let pedidoFrete = 0;
   campoCep.addEventListener("input", () => {
-    const d = campoCep.value.replace(/\D/g, "").slice(0, 8);
-    campoCep.value = d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
-    if (d.length === 8) simularFrete();
+    campoCep.value = mascaraCep(campoCep.value);
+    if (campoCep.value.length === 9) simularFrete();
     else if (freteAtual) { freteAtual = null; freteEscolhido = null; caixaFrete.innerHTML = ""; }
   });
   campoCep.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); simularFrete(); } });
@@ -648,6 +854,12 @@
   // Com carrinho, o frete considera todas as peças numa caixa só
   const listaFrete = () => (carrinho.length ? carrinho.map((i) => ({ peca: H.pecaComMedida(pecaDe(i.id), i.medida), quantidade: i.qtd })) : null);
   function atualizarFreteDoCarrinho() { if (freteAtual?.fonte === "real") simularFrete(); }
+  // CEP já informado numa peça: entra sozinho no pedido
+  function usarCepSalvo() {
+    if (campoCep.value || !cepSalvo()) return;
+    campoCep.value = cepSalvo();
+    simularFrete();
+  }
   desenharCarrinho();
   document.getElementById("pedido-peca").addEventListener("change", (e) => {
     const nome = e.target.value.trim().toLowerCase();
@@ -676,6 +888,7 @@
     }
     if (vez !== pedidoFrete) return; // chegou uma consulta mais nova
     freteAtual = r;
+    guardarCep(d);
     const cidade = document.querySelector('#form-pedido [name="cidade"]');
     const local = [r.endereco.bairro, `${r.endereco.cidade}/${r.endereco.uf}`].filter(Boolean).join(", ");
     if (!cidade.value.trim() || cidade.dataset.doCep === "1") { cidade.value = local; cidade.dataset.doCep = "1"; }
@@ -759,12 +972,12 @@
 
     const caminhos = refs.length ? await enviarReferencias(codigo) : [];
     // Carrinho: cada item vira uma linha; sem carrinho, vale o campo livre (peça ou ideia)
-    const itens = carrinho.map((i) => H.normalizar({ ...i, foto: pecaDe(i.id)?.foto, preco: i.medida ? null : pecaDe(i.id)?.preco, feito: 0 }));
+    const itens = carrinho.map((i) => H.normalizar({ ...i, id: i.id === CHAVEIRO_AVULSO.id ? null : i.id, foto: pecaDe(i.id)?.foto, preco: i.medida ? null : pecaDe(i.id)?.preco, feito: 0 }));
     const nomePedido = (itens.length ? H.resumo(itens) : v("peca")).slice(0, 300);
     const detalhes = [
       `*Código:* ${codigo}`,
       itens.length
-        ? `*Pedido (${H.unidades(itens)} ${H.unidades(itens) > 1 ? "peças" : "peça"}):*\n${itens.map((i) => `• ${i.qtd}× ${i.nome}${i.cor ? ` (${i.cor})` : ""}${i.medida ? ` — *medida personalizada:* ${H.textoMedida(i.medida)}` : ""}`).join("\n")}`
+        ? `*Pedido (${H.unidades(itens)} ${H.unidades(itens) > 1 ? "peças" : "peça"}):*\n${itens.map((i) => `• ${i.qtd}× ${i.nome}${i.cor ? ` (${i.cor}${i.personalizacao ? `, letra ${C.fonteDe(i.personalizacao.fonte).nome}` : ""})` : ""}${i.medida ? ` — *medida personalizada:* ${H.textoMedida(i.medida)}` : ""}`).join("\n")}`
         : `*Pedido:* ${v("peca")}`,
       H.comMedida(itens) && `*Atenção:* tem peça com medida personalizada, então o orçamento passa por aprovação (muda o custo de produção).`,
       !itens.length && `*Quantidade:* ${v("quantidade") || "1"}`,
@@ -830,7 +1043,7 @@
     }
     if (gravado) {
       form.reset();
-      if (itens.length) { carrinho = []; guardarCarrinho(); desenharCarrinho(); }
+      if (itens.length) { carrinho = []; editando = null; guardarCarrinho(); desenharCarrinho(); }
       refs.forEach((r) => URL.revokeObjectURL(r.url));
       refs = [];
       desenharRefs();
@@ -884,10 +1097,6 @@
     document.body.appendChild(s);
   }
 
-  // Ajusta o "bico" da animação do título à altura real do h1
-  const h1 = document.querySelector(".heroi h1");
-  if (h1) document.documentElement.style.setProperty("--altura-h1", h1.offsetHeight + "px");
-
   // Dados vêm do Supabase; se ele não responder, usa os arquivos do próprio site como reserva.
   const semCache = "?v=" + Date.now();
   const lerSupabase = (caminho) =>
@@ -915,11 +1124,16 @@
     document.querySelectorAll('[data-link="whatsapp"]').forEach((a) => (a.href = linkPedido()));
     document.querySelectorAll('[data-link="instagram"]').forEach((a) => (a.href = site.instagram || a.href));
     mostrarNatal();
+    desenharAbertura();
     desenharFiltros();
     desenharGrade();
+    prepararChaveiro();
     if (pecas.length) acertarCarrinho();
     desenharInstagram();
     const m = location.hash.match(/^#peca-(.+)$/);
     if (m) abrirDetalhe(decodeURIComponent(m[1]), false);
+    else if (location.hash === "#carrinho") abrirCarrinho();
+    // As peças chegaram e empurraram a página: volta para a seção pedida no endereço
+    else if (/^#(chaveiro|pedido|como-pedir)$/.test(location.hash)) document.querySelector(location.hash).scrollIntoView();
   });
 })();
