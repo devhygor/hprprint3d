@@ -13,7 +13,7 @@
     { nome: "A caminho", status: ["enviado"], vazio: "Nenhum pacote a caminho." },
   ];
   const MAX_POR_COLUNA = 8;
-  const CORES_CANAL = { "Site": "#6426d9", "Mercado Livre": "#ffd100", "Shopee": "#ee4d2d", "WhatsApp": "#1f8f5a", "Instagram": "#c13584" };
+  const CORES_CANAL = { "Site": "var(--canal-site)", "Mercado Livre": "#ffd100", "Shopee": "#ee4d2d", "WhatsApp": "#1f8f5a", "Instagram": "#c13584" };
   const FORA_DO_SITE = ["Mercado Livre", "Shopee"]; // a etiqueta desses sai no painel do canal
   let canal = ""; // filtro; vazio = todos
 

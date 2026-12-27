@@ -1,4 +1,4 @@
-/* Oficina: tema claro, menu lateral e as telas Hoje, Canais de venda e Frete e caixas.
+/* Oficina: temas claro e escuro, menu lateral e as telas Hoje, Canais de venda e Frete e caixas.
    Carregado só no admin.html, depois dos outros: troca as cores dos tokens sem mexer na loja. */
 :root {
   --color-paper: #f5f3fa; --color-paper-2: #ffffff; --color-paper-3: #e9e0fb;
@@ -9,33 +9,67 @@
   --menta: #14663f;
   --shadow-float: 0 12px 32px rgba(29, 18, 51, .2); --shadow-palco: 0 24px 60px -24px rgba(29, 18, 51, .3);
   --borda-campo: #9184b0;
-  --lateral: #1c0e3e;
+  --lateral: #1c0e3e; --lateral-fio: transparent;
+  --texto-contorno: #3b1a8a;
+  --escolhido: #1c0e3e; --borda-filtro: #cfc4e6;
+  --recado: #1c0e3e;
+  --sobre-cor: #ffffff;
+  --contorno-cor: rgba(28, 14, 62, .25);
+  --color-warn-field: #fff3dc;
+  --canal-site: #6426d9;
   --barra-baixo: 0px;
   color-scheme: light;
 }
+/* Escuro: mesmas telas, só mudam as cores. Quem decide é o tema.js (aparelho ou botão no menu). */
+:root[data-tema="escuro"] {
+  --color-paper: #140d26; --color-paper-2: #1f1637; --color-paper-3: #32245c;
+  --color-ink: #f3effb; --color-ink-2: #cfc4e6; --color-muted: #aa9cc8; --color-rule: #382b59;
+  --color-accent: #7a43ee; --color-accent-hover: #8450f0;
+  --color-focus: #c4a8ff; --color-link: #c4a8ff;
+  --color-warn: #ffc56e; --color-ok: #6fdcaa; --color-error: #ff9d92; --color-error-field: #46202b;
+  --menta: #6fdcaa;
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, .55); --shadow-palco: 0 24px 60px -24px rgba(0, 0, 0, .7);
+  --borda-campo: #7c6da3;
+  --lateral: #0e081d; --lateral-fio: #382b59;
+  --texto-contorno: #dccfff;
+  --escolhido: #6331cf; --borda-filtro: #53437d;
+  --recado: #3a2a6b;
+  --sobre-cor: #1b0f33;
+  --contorno-cor: rgba(255, 255, 255, .4);
+  --color-warn-field: #3b2a12;
+  --canal-site: #9a6bff;
+  color-scheme: dark;
+}
+:root[data-tema="escuro"] .campo select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4a8ff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 .campo input, .campo select, .campo textarea, .tf-linha input, .foto-ia textarea, .foto-ia select, .foto-ia input, .foto-link input, .cp-status select, .fin-tabela select, #imp-texto { background-color: var(--color-paper-2); border-color: var(--borda-campo); }
 .painel, .cartao-pedido { box-shadow: none; }
 .painel { border: 1px solid var(--color-rule); }
 .botao { border-radius: 10px; }
-.botao-contorno { background: var(--color-paper-2); border-color: var(--borda-campo); color: #3b1a8a; box-shadow: none; }
+.botao-contorno { background: var(--color-paper-2); border-color: var(--borda-campo); color: var(--texto-contorno); box-shadow: none; }
 .botao-contorno:hover { background: var(--color-paper); border-color: var(--color-accent); box-shadow: none; }
-.filtro { min-height: 44px; border-radius: 10px; border-color: #cfc4e6; }
-.filtro[aria-pressed="true"] { background: var(--lateral); border-color: var(--lateral); color: #fff; }
-.aviso:not(.erro) { background: var(--lateral); color: #fff; }
+.filtro { min-height: 44px; border-radius: 10px; border-color: var(--borda-filtro); }
+.filtro[aria-pressed="true"] { background: var(--escolhido); border-color: var(--escolhido); color: #fff; }
+.aviso:not(.erro) { background: var(--recado); color: #fff; }
 
 /* ---------- Estrutura: menu lateral + conteúdo ---------- */
 body { min-height: 100dvh; display: grid; grid-template-columns: 232px minmax(0, 1fr); align-items: start; }
-.lateral { position: sticky; top: 0; height: 100dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 20px 14px; background: var(--lateral); color: #fff; z-index: var(--z-sticky-nav); }
+.lateral { position: sticky; top: 0; height: 100dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 20px 14px; background: var(--lateral); box-shadow: inset -1px 0 var(--lateral-fio); color: #fff; z-index: var(--z-sticky-nav); }
 .lateral .marca { padding: 0 8px; }
 .lateral .marca-carretel { width: 38px; height: 38px; }
 .lateral :focus-visible { outline-color: #d9c8ff; }
-#abas { display: flex; flex-direction: column; gap: 4px; }
+#abas { flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .abas-mais { display: contents; }
 .aba { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: #e4d9ff; font: 500 1rem/1.2 var(--font-body); text-align: left; cursor: pointer; transition: background-color var(--dur-short) var(--ease-out); }
 .aba svg { width: 20px; height: 20px; flex: none; }
 .aba:hover { background: #2d1766; color: #fff; }
 .aba[aria-current="page"] { background: #4a2a9c; color: #fff; font-weight: 600; }
 .aba-abre-mais { display: none; }
+.tema { margin-top: auto; padding: 16px 0 0; }
+.tema > span { display: block; padding: 0 4px 6px; font-size: .85rem; color: #cbbdf0; }
+.tema-opcoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .1); }
+.tema button { min-height: 40px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: #e4d9ff; font: 500 .88rem/1.2 var(--font-body); cursor: pointer; }
+.tema button:hover { color: #fff; }
+.tema button[aria-pressed="true"] { background: #4a2a9c; color: #fff; font-weight: 600; }
 .oficina { width: 100%; max-width: 1280px; padding: 28px 32px 64px; }
 .oficina h1 { font-size: 2rem; }
 
@@ -47,16 +81,18 @@ body { min-height: 100dvh; display: grid; grid-template-columns: 232px minmax(0,
 @media (max-width: 800px) {
   :root { --barra-baixo: calc(62px + env(safe-area-inset-bottom)); }
   body { display: block; padding-bottom: var(--barra-baixo); }
-  .lateral { position: static; height: auto; overflow: visible; padding: 10px 16px; }
+  .lateral { position: static; height: auto; overflow: visible; padding: 10px 16px; box-shadow: inset 0 -1px var(--lateral-fio); }
   .lateral .marca { padding: 0; }
   .lateral .marca-carretel { width: 32px; height: 32px; }
-  #abas { position: fixed; inset: auto 0 0; z-index: var(--z-sticky-nav); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: var(--lateral); }
+  #abas { position: fixed; inset: auto 0 0; z-index: var(--z-sticky-nav); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: var(--lateral); box-shadow: inset 0 1px var(--lateral-fio); }
   #abas .aba { min-height: 54px; }
   #abas > .aba { flex-direction: column; justify-content: center; gap: 3px; padding: 0 2px; font-size: .78rem; text-align: center; }
   .aba-abre-mais { display: flex; }
   .aba-abre-mais.tem-atual { background: #4a2a9c; color: #fff; }
   .abas-mais { display: none; position: absolute; inset: auto 0 100%; padding: 10px; background: var(--lateral); border-radius: 16px 16px 0 0; box-shadow: 0 -12px 32px rgba(29, 18, 51, .35); }
   #abas.mais-aberto .abas-mais { display: grid; }
+  .tema { margin: 0; padding: 12px 14px 4px; }
+  .tema button { min-height: 44px; }
   .oficina { padding: 18px 16px 40px; }
   .oficina h1 { font-size: 1.7rem; }
   .aviso, .aviso-zap { bottom: calc(var(--barra-baixo) + 12px); }
@@ -88,13 +124,13 @@ body { min-height: 100dvh; display: grid; grid-template-columns: 232px minmax(0,
 .hoje-titulo small { font-size: .88rem; color: var(--color-muted); }
 .hoje-info { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: .88rem; color: var(--color-muted); }
 .hoje-canal { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--color-ink-2); }
-.hoje-canal i { width: 10px; height: 10px; border-radius: 3px; background: var(--cor); border: 1px solid rgba(0, 0, 0, .2); }
+.hoje-canal i { width: 10px; height: 10px; border-radius: 3px; background: var(--cor); border: 1px solid var(--contorno-cor); }
 .hoje-progresso { display: flex; align-items: center; gap: 10px; font-size: .88rem; }
 .hoje-progresso .barra-prod { flex: 1; }
 .hoje-fila { list-style: none; margin: 12px 0 0; padding: 0; }
 .hoje-fila li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--color-rule); }
 .fila-cor { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-.fila-cor i { width: 18px; height: 18px; flex: none; border-radius: 50%; background: var(--cor); border: 1px solid rgba(0, 0, 0, .3); }
+.fila-cor i { width: 18px; height: 18px; flex: none; border-radius: 50%; background: var(--cor); border: 1px solid var(--contorno-cor); }
 .fila-cor i.sem-cor { border-style: dashed; }
 .fila-pecas, .fila-conta { color: var(--color-ink-2); }
 @media (max-width: 1180px) { .hoje-colunas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -118,7 +154,7 @@ body { min-height: 100dvh; display: grid; grid-template-columns: 232px minmax(0,
 .canais-tabela td small { display: block; font-size: .84rem; }
 .canais-preco { display: inline-flex; width: 116px; }
 .canais-preco input { text-align: right; }
-.canais-aviso { max-width: none; padding: 12px 16px; border-radius: 10px; background: #fff3dc; color: #4a2c00; }
+.canais-aviso { max-width: none; padding: 12px 16px; border-radius: 10px; background: var(--color-warn-field); color: var(--color-ink); }
 .canais-aviso + .canais-aviso { margin-top: 8px; }
 .canais-abre { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0; border: 0; background: none; color: var(--color-link); font: 600 1rem/1.3 var(--font-body); text-align: left; cursor: pointer; }
 .canais-abre:hover span { text-decoration: underline; }
@@ -156,6 +192,6 @@ body { min-height: 100dvh; display: grid; grid-template-columns: 232px minmax(0,
 .coluna-form, .coluna-form > * { min-width: 0; }
 .foto-ia .campo, .foto-ia select { min-width: 0; max-width: 100%; }
 
-/* No fundo claro, o que era branco precisa de contorno */
-.chip-cor .bolinha { border-color: rgba(28, 14, 62, .25); }
+/* Cores claras ou escuras demais precisam de contorno para aparecer no fundo */
+.chip-cor .bolinha { border-color: var(--contorno-cor); }
 .botao-google { border: 1px solid var(--linha); }

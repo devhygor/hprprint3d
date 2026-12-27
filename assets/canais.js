@@ -5,7 +5,7 @@
   const H = window.HPR_ITENS;
   const { estado, $, brl, esc } = O;
   const CANAIS = [
-    { id: "direta", nome: "Site", cor: "#6426d9" },
+    { id: "direta", nome: "Site", cor: "var(--canal-site)" },
     { id: "mercadolivre", nome: "Mercado Livre", cor: "#ffd100" },
     { id: "shopee", nome: "Shopee", cor: "#ee4d2d" },
   ];
