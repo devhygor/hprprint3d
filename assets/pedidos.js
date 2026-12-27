@@ -58,7 +58,8 @@
       .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, async (ev) => {
         await carregar().catch(() => {});
         desenharTudo();
-        if (ev.eventType === "INSERT" && ev.new?.origem === "site") avisar(`Pedido novo pelo site: ${ev.new.id}`);
+        const de = { site: "pelo site", mercadolivre: "do Mercado Livre" }[ev.new?.origem];
+        if (ev.eventType === "INSERT" && de) avisar(`Pedido novo ${de}: ${ev.new.id}`);
       })
       .subscribe();
   }
@@ -137,7 +138,9 @@
     const total = Number.isFinite(valor) ? valor + frete : NaN;
     // "Pago" só quando vocês marcam (ou quando o sinal já cobre o total)
     const falta = p.pago ? 0 : Number.isFinite(total) ? Math.max(0, total - sinal) : NaN;
-    return { peca, qtd, custoUn, custo, valor, frete, total, sinal, falta, pago: !!p.pago || (Number.isFinite(total) && total > 0 && sinal >= total - 0.004), lucro: valor - custo };
+    // Venda de marketplace: comissão e envio cobrados saem do lucro
+    const taxas = P.num(p.externo?.taxas, 0) + P.num(p.externo?.custo_envio, 0);
+    return { peca, qtd, custoUn, custo, valor, frete, total, sinal, falta, taxas, pago: !!p.pago || (Number.isFinite(total) && total > 0 && sinal >= total - 0.004), lucro: valor - custo - taxas };
   }
 
   // Redesenha a tela de pedidos que estiver aberta (a lista ou a "Hoje")
@@ -254,7 +257,7 @@
         const s = statusDe(p.status);
         const c = contas(p);
         const atrasado = p.entrega && p.entrega < hoje && !FECHADOS.includes(p.status);
-        const entrega = p.entrega ? `<span class="${atrasado ? "atrasado" : ""}">Entrega ${new Date(p.entrega + "T12:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}${atrasado ? " (atrasado)" : ""}</span>` : p.prazo ? `<span>Cliente pediu: ${esc(p.prazo)}</span>` : "";
+        const entrega = p.entrega ? `<span class="${atrasado ? "atrasado" : ""}">${p.externo ? "Postar até" : "Entrega"} ${new Date(p.entrega + "T12:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}${atrasado ? " (atrasado)" : ""}</span>` : p.prazo ? `<span>Cliente pediu: ${esc(p.prazo)}</span>` : "";
         return `<article class="cartao-pedido" style="--cor:${s.cor}">
           <div class="cp-topo">
             <span class="cp-codigo">${esc(p.id)}</span>
@@ -268,6 +271,7 @@
             ${H.comMedida(H.lista(p)) && ["novo", "orcamento"].includes(p.status) ? `<span class="cp-medida" title="Medida personalizada muda o custo: confira o valor antes de mandar o orçamento">Medida personalizada: aprovar orçamento</span>` : ""}
             ${(p.referencias || []).length ? `<span class="cp-ref">${p.referencias.length} ${p.referencias.length > 1 ? "imagens" : "imagem"} de referência</span>` : ""}
             ${Number.isFinite(c.valor) ? `<span>${brl(c.total)}${c.frete > 0 ? ` <small class="cp-frete">(frete ${brl(c.frete)})</small>` : ""}${c.pago ? ` <span class="cp-pago">pago</span>` : c.total > 0 ? ` <span class="cp-a-receber">${c.sinal > 0 ? `falta ${brl(c.falta)}` : "a receber"}</span>` : ""}</span>` : ""}
+            ${p.externo?.problema ? `<span class="cp-medida">${esc(p.externo.problema)}</span>` : ""}
             ${p.envio ? `<span class="cp-envio">${esc(p.envio.split(" · ")[0])}</span>` : ""}
           </div>
           ${producaoCartao(p)}
@@ -341,7 +345,7 @@
     if (!sel) return;
     const p = estado.pedidos.find((x) => x.id === sel.dataset.status);
     if (!p || p.status === sel.value) return;
-    if (sel.value === "enviado" && !p.rastreio) {
+    if (sel.value === "enviado" && !p.rastreio && !p.externo) {
       // Precisa do código de rastreio: abre o pedido já em "Enviado" com o campo pronto para colar
       sel.value = p.status;
       abrir(p.id);
@@ -486,6 +490,7 @@
     $("#o-pago").checked = !!atual.pago;
     atualizarRastreio(false);
     desenharEtiqueta();
+    desenharExterno();
     $("#o-frete-opcoes").innerHTML = "";
     const doSite = atual.origem === "site" && atual.frete != null;
     $("#o-frete-dica").hidden = !doSite;
@@ -493,6 +498,19 @@
     voltarPara = $("#tela-hoje").hidden ? "pedidos" : "hoje";
     mostrar("pedido");
     atualizarLado();
+  }
+
+  // Pedido do Mercado Livre: etiqueta, rastreio e conversa com o comprador ficam lá
+  function desenharExterno() {
+    const x = atual.externo;
+    $("#o-externo").hidden = !x;
+    $("#o-etiqueta-bloco").hidden = !!x;
+    if (!x) return;
+    const link = /^https:\/\/www\.mercadolivre\.com\.br\//.test(x.link || "") ? x.link : "";
+    $("#o-externo").innerHTML = `<legend>Venda do Mercado Livre</legend>
+      ${x.problema ? `<p class="dica alerta">${esc(x.problema)}</p>` : ""}
+      <p class="dica">Imprima a etiqueta e fale com o comprador por lá. Quando o pacote for postado, este pedido passa para Enviado sozinho e a venda entra no Financeiro.</p>
+      ${link ? `<a class="botao botao-contorno botao-pequeno" href="${esc(link)}" target="_blank" rel="noopener">Abrir a venda no Mercado Livre</a>` : ""}`;
   }
 
   // Imagens de referência: ficam num armazenamento privado, então geramos links temporários
@@ -742,6 +760,7 @@
       } else linhas.push(["Valor combinado", brl(c.valor)]);
       linhas.push(["Sinal recebido", brl(c.sinal)]);
       linhas.push(["Falta receber", c.pago ? `<span class="pos">pago</span>` : brl(Math.max(0, c.falta))]);
+      if (c.taxas > 0) linhas.push(["Taxas e envio do canal", brl(c.taxas)]);
       if (c.peca) linhas.push(["Lucro estimado", `<span class="${c.lucro < 0 ? "neg" : "pos"}">${brl(c.lucro)}</span>`]);
     }
     $("#o-contas").innerHTML = linhas.map(([a, b]) => `<dt style="--cor:transparent">${a}</dt><dd>${b}</dd>`).join("");
@@ -836,7 +855,7 @@
     }
     d.rastreio = R.limpar(d.rastreio);
     if (d.rastreio && !d.transportadora) d.transportadora = R.detectar(d.rastreio) || "outra";
-    if (d.status === "enviado" && !d.rastreio &&
+    if (d.status === "enviado" && !d.rastreio && !atual.externo &&
         !confirm("O pedido está como Enviado mas sem código de rastreio. Salvar mesmo assim? (bom para entrega em mãos ou motoboy)")) {
       $("#o-rastreio").focus();
       return;

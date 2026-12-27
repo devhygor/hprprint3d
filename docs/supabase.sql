@@ -75,6 +75,8 @@ alter table public.pedidos add column if not exists etiqueta    jsonb;
 -- Carrinho: lista de itens do pedido. Cada item: { id, nome, qtd, cor, foto, preco, feito }
 -- "feito" = quantas unidades daquele item já foram produzidas (progresso do pedido)
 alter table public.pedidos add column if not exists itens          jsonb not null default '[]'::jsonb;
+-- Dados do canal de fora (Mercado Livre); só a função "mercadolivre" preenche
+alter table public.pedidos add column if not exists externo        jsonb;
 -- Status "enviado" (postado): refaz a regra de status para bancos criados antes dele
 alter table public.pedidos drop constraint if exists pedidos_status_check;
 alter table public.pedidos add constraint pedidos_status_check
@@ -120,7 +122,7 @@ create policy "site registra pedido" on public.pedidos
     and char_length(coalesce(complemento, '')) <= 120
     and char_length(coalesce(bairro, ''))      <= 120
     and char_length(coalesce(uf, ''))          <= 2
-    and documento is null and etiqueta is null
+    and documento is null and etiqueta is null and externo is null
     -- Envio (transportadora, rastreio, link de rastreio) só a equipe preenche
     and transportadora is null and rastreio is null and link_rastreio is null
     and jsonb_typeof(itens) = 'array' and jsonb_array_length(itens) <= 30
@@ -156,7 +158,7 @@ create policy "cliente registra pedido" on public.pedidos
     and char_length(coalesce(complemento, '')) <= 120
     and char_length(coalesce(bairro, ''))      <= 120
     and char_length(coalesce(uf, ''))          <= 2
-    and documento is null and etiqueta is null
+    and documento is null and etiqueta is null and externo is null
     -- Envio (transportadora, rastreio, link de rastreio) só a equipe preenche
     and transportadora is null and rastreio is null and link_rastreio is null
     and jsonb_typeof(itens) = 'array' and jsonb_array_length(itens) <= 30
@@ -381,3 +383,49 @@ begin
   alter publication supabase_realtime add table public.pedidos;
 exception when duplicate_object then null;
 end $$;
+
+-- 10) Mercado Livre (função "mercadolivre"): conta ligada, anúncios e pedidos que entram sozinhos
+-- Quem grava aqui é só a função. O acesso à conta (tokens) não é lido por ninguém pelo site, nem pela equipe.
+create table if not exists public.ml_conta (
+  id             integer primary key default 1 check (id = 1), -- uma conta só
+  usuario_id     bigint,
+  apelido        text,
+  access_token   text,
+  refresh_token  text,
+  expira_em      timestamptz,
+  renovando_ate  timestamptz,  -- trava: o refresh_token só vale uma vez, então só um processo renova por vez
+  conectado_em   timestamptz,
+  sincronizado_em timestamptz, -- última busca completa de pedidos
+  entrada        jsonb,        -- autorização em andamento: { estado, verificador, expira }
+  erro           text          -- último problema, para mostrar na oficina
+);
+alter table public.ml_conta enable row level security;
+revoke all on public.ml_conta from anon, authenticated;
+insert into public.ml_conta (id) values (1) on conflict do nothing;
+
+create table if not exists public.ml_anuncios (
+  item_id       text primary key,   -- MLB123...
+  peca_id       text references public.pecas(id) on delete set null,
+  cor           text not null default '',
+  titulo        text,
+  preco         numeric(10,2),
+  quantidade    integer,
+  situacao      text,               -- active, paused, closed...
+  categoria     text,
+  link          text,
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create index if not exists ml_anuncios_peca_idx on public.ml_anuncios (peca_id);
+alter table public.ml_anuncios enable row level security;
+drop policy if exists "equipe ve anuncios do ml" on public.ml_anuncios;
+create policy "equipe ve anuncios do ml" on public.ml_anuncios for select to authenticated using (public.eh_equipe());
+revoke all on public.ml_anuncios from anon, authenticated;
+grant select on public.ml_anuncios to authenticated;
+grant select, insert, update, delete on public.ml_conta, public.ml_anuncios to service_role;
+
+-- Pedido do Mercado Livre: id "ML-<número da venda>" e os dados de lá em "externo"
+-- { vendas: [números], envio, link, taxas, custo_envio, postar_ate, problema }
+-- (a coluna "externo" é criada lá em cima, junto com as outras de pedidos)
+alter table public.pedidos drop constraint if exists pedidos_origem_check;
+alter table public.pedidos add constraint pedidos_origem_check check (origem in ('site', 'manual', 'mercadolivre'));

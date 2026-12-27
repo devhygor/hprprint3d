@@ -22,6 +22,13 @@ Site da loja [@hprprint3d](https://www.instagram.com/hprprint3d/), em https://hp
 - Mercado Livre: o "frete" é o custo de envio por preço e peso cobrado (`ENVIO_ML` em `assets/precificador.js`). O peso cobrado é o maior entre o real e o cubado (C × L × A ÷ 6000) da caixa que o site usaria para uma unidade
 - Quando uma taxa mudar: atualize `CONFIG_PADRAO` e, para trocar também em quem já salvou os custos, inclua os valores antigos em `FAIXAS_ANTIGAS`
 
+## Mercado Livre
+
+- A função `supabase/functions/mercadolivre` recebe os avisos de venda, renova o acesso, publica peças e consulta comissão e envio. Precisa de `ML_CLIENT_ID` e `ML_CLIENT_SECRET` nos segredos do Supabase e de "Verify JWT" desligado (ela confere a equipe por conta própria). O passo a passo está em Oficina, Canais de venda
+- A venda vira o pedido `ML-<número>`, já aprovado e pago. Compra de carrinho com várias peças vira um pedido só. A função só anda com o status para a frente e não mexe no que a equipe marcou como produzido
+- Os dados de lá ficam em `pedidos.externo` (taxas, custo de envio, link da venda). Ao ser postada, a venda entra no Financeiro com as taxas como gasto
+- `ml_anuncios` liga cada anúncio à peça e à cor. `ml_conta` guarda o acesso, e nem a equipe lê essa tabela pelo site
+
 ## Como a caixa do frete é escolhida
 
 - Com caixas cadastradas (oficina, Frete e caixas): a menor em que todas as peças cabem, com até 1 cm de proteção de cada lado de cada peça. Para o frete vai a medida de fora (+1 cm)

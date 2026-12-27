@@ -16,13 +16,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,600;0,700;0,800;1,800;1,900&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/tokens.css?v=202612271727">
-  <link rel="stylesheet" href="assets/style.css?v=202612271727">
-  <link rel="stylesheet" href="assets/comum.css?v=202612271727">
-  <link rel="stylesheet" href="assets/admin.css?v=202612271727">
-  <link rel="stylesheet" href="assets/oficina.css?v=202612271727">
-  <script src="assets/tema.js?v=202612271727"></script>
-  <script src="assets/movimento.js?v=202612271727"></script>
+  <link rel="stylesheet" href="assets/tokens.css?v=202612271730">
+  <link rel="stylesheet" href="assets/style.css?v=202612271730">
+  <link rel="stylesheet" href="assets/comum.css?v=202612271730">
+  <link rel="stylesheet" href="assets/admin.css?v=202612271730">
+  <link rel="stylesheet" href="assets/oficina.css?v=202612271730">
+  <script src="assets/tema.js?v=202612271730"></script>
+  <script src="assets/movimento.js?v=202612271730"></script>
 </head>
 <body>
   <header class="lateral">
@@ -107,9 +107,10 @@
       <div class="secao-cabeca">
         <div>
           <h1>Canais de venda</h1>
-          <p class="apoio">Quanto sobra de cada peça no site, no Mercado Livre e na Shopee. Os anúncios ainda são criados em cada canal; use estes preços lá.</p>
+          <p class="apoio">Quanto sobra de cada peça no site, no Mercado Livre e na Shopee. Na Shopee, os anúncios ainda são criados lá; use estes preços.</p>
         </div>
       </div>
+      <div id="ml-conexao"></div>
       <div id="canais-peca"></div>
       <div id="canais-lista"></div>
     </section>
@@ -246,6 +247,7 @@
       <div class="secao-cabeca"><h1 id="titulo-pedido">Novo pedido</h1></div>
       <div class="editor">
         <form id="form-pedido-adm" class="coluna-form" novalidate>
+          <fieldset class="painel campos" id="o-externo" hidden></fieldset>
           <fieldset class="painel" id="bloco-colar">
             <legend>Mensagem do WhatsApp</legend>
             <label class="campo">Cole aqui a mensagem do cliente
@@ -708,6 +710,31 @@
       </div>
     </dialog>
 
+    <dialog class="fin-dialogo" id="dlg-ml" aria-labelledby="ml-titulo-dlg">
+      <form class="campos" id="ml-form" novalidate>
+        <h2 id="ml-titulo-dlg" class="titulo-painel">Publicar no Mercado Livre</h2>
+        <label class="campo">Título do anúncio<input id="ml-titulo" maxlength="60" required></label>
+        <div class="duas">
+          <label class="campo">Preço (R$)<input id="ml-preco" type="number" min="1" step="0.01" inputmode="decimal" required></label>
+          <label class="campo">Unidades à venda<input id="ml-quantidade" type="number" min="1" max="9999" inputmode="numeric" required></label>
+          <label class="campo">Tipo de anúncio<select id="ml-tipo"><option value="gold_special">Clássico</option><option value="gold_pro">Premium</option></select></label>
+          <label class="campo">Dias para produzir<input id="ml-prazo" type="number" min="0" max="45" inputmode="numeric"></label>
+        </div>
+        <label class="campo">Cor deste anúncio<select id="ml-cor"></select></label>
+        <label class="campo">Categoria<select id="ml-categoria"></select></label>
+        <div id="ml-atributos" class="campos"></div>
+        <label class="campo">Descrição<textarea id="ml-descricao" rows="5" maxlength="5000"></textarea></label>
+        <p class="dica" id="ml-pacote"></p>
+        <p class="ml-conta" id="ml-sobra" role="status"></p>
+        <p class="dica">Ao publicar, o anúncio fica no ar para qualquer pessoa comprar. Modelo de outra pessoa precisa ter licença de venda.</p>
+        <p class="dica erro" id="ml-erro" role="alert" hidden></p>
+        <div class="acoes">
+          <button class="botao botao-principal" type="submit" id="ml-publicar">Publicar anúncio</button>
+          <button class="botao botao-contorno" type="button" id="ml-fechar">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog class="fin-dialogo" id="dlg-etiqueta" aria-labelledby="et-titulo">
       <div class="campos">
         <h2 id="et-titulo" class="titulo-painel">Gerar etiqueta</h2>
@@ -911,23 +938,24 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="assets/supabase-config.js?v=202612271727"></script>
+  <script src="assets/supabase-config.js?v=202612271730"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="assets/modelo3mf.js?v=202612271727"></script>
-  <script src="assets/precificador.js?v=202612271727"></script>
-  <script src="assets/admin.js?v=202612271727"></script>
-  <script src="assets/rastreio.js?v=202612271727"></script>
-  <script src="assets/frete.js?v=202612271727"></script>
-  <script src="assets/email.js?v=202612271727"></script>
-  <script src="assets/itens.js?v=202612271727"></script>
-  <script src="assets/chaveiro.js?v=202612271727"></script>
-  <script src="assets/chaveiro3d.js?v=202612271727"></script>
-  <script src="assets/pedidos.js?v=202612271727"></script>
-  <script src="assets/hoje.js?v=202612271727"></script>
-  <script src="assets/canais.js?v=202612271727"></script>
-  <script src="assets/financeiro.js?v=202612271727"></script>
-  <script src="assets/acessos.js?v=202612271727"></script>
-  <script src="assets/frete-admin.js?v=202612271727"></script>
-  <script src="assets/cadastro-etapas.js?v=202612271727"></script>
+  <script src="assets/modelo3mf.js?v=202612271730"></script>
+  <script src="assets/precificador.js?v=202612271730"></script>
+  <script src="assets/admin.js?v=202612271730"></script>
+  <script src="assets/rastreio.js?v=202612271730"></script>
+  <script src="assets/frete.js?v=202612271730"></script>
+  <script src="assets/email.js?v=202612271730"></script>
+  <script src="assets/itens.js?v=202612271730"></script>
+  <script src="assets/chaveiro.js?v=202612271730"></script>
+  <script src="assets/chaveiro3d.js?v=202612271730"></script>
+  <script src="assets/pedidos.js?v=202612271730"></script>
+  <script src="assets/hoje.js?v=202612271730"></script>
+  <script src="assets/mercadolivre.js?v=202612271730"></script>
+  <script src="assets/canais.js?v=202612271730"></script>
+  <script src="assets/financeiro.js?v=202612271730"></script>
+  <script src="assets/acessos.js?v=202612271730"></script>
+  <script src="assets/frete-admin.js?v=202612271730"></script>
+  <script src="assets/cadastro-etapas.js?v=202612271730"></script>
 </body>
 </html>
