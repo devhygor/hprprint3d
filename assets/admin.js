@@ -211,7 +211,8 @@
   async function conectar() {
     if (!db) {
       mostrar("conectar");
-      avisar("Não consegui carregar o Supabase. Confira a internet e recarregue a página.", true, 10000);
+      document.querySelectorAll("#entrada-campos button, #entrada-campos input").forEach((el) => (el.disabled = true));
+      avisar("Não consegui carregar o Supabase. Confira a internet e recarregue a página.", true, 2 ** 31 - 1);
       return;
     }
     // A tela de entrada só aparece se algo der errado: o normal é espera -> oficina, ou espera -> login único (conta.html)
