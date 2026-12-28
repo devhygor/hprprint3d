@@ -30,12 +30,14 @@ Site da loja [@hprprint3d](https://www.instagram.com/hprprint3d/), em https://hp
 - Os dados de lá ficam em `pedidos.externo` (taxas, custo de envio, link da venda). Ao ser postada, a venda entra no Financeiro com as taxas como gasto
 - `ml_anuncios` liga cada anúncio à peça e à cor. `ml_conta` guarda o acesso, e nem a equipe lê essa tabela pelo site
 
-## Como o prazo de produção é calculado
+## Como o prazo de produção é definido
 
-- Dias úteis = (horas que faltam imprimir dos pedidos aprovados + horas do carrinho) ÷ horas de impressão por dia, arredondado para cima, + dias de folga
-- A conta fica no banco (`prazo_producao`, seção 12 de `docs/supabase.sql`): o visitante recebe só os dias
-- Liga ao preencher as horas por dia em Frete e caixas. Peça sem tempo de impressão, medida personalizada ou ideia livre não mostra prazo
-- Item da fila sem tempo cadastrado conta como a média do catálogo
+Na oficina, em Frete e caixas, a equipe escolhe (ajuste `site`, chave `producao`):
+
+- **Prazo fixo** (`modo: "fixo"`): `diasFixos` dias úteis para a loja toda
+- **Pela fila** (`modo: "fila"`): (horas que faltam imprimir dos pedidos aprovados + horas do carrinho) ÷ horas de impressão por dia, arredondado para cima, + dias de folga. A conta fica no banco (`prazo_producao`, seção 12 de `docs/supabase.sql`), e o visitante recebe só os dias. Item da fila sem tempo cadastrado conta como a média do catálogo; peça do carrinho sem tempo não mostra prazo
+
+Uma peça pode ter prazo próprio (`caracteristicas.prazoDias`), que vale no lugar do prazo da loja. No carrinho vale o maior. Medida personalizada e ideia livre não mostram prazo.
 
 ## Como a caixa do frete é escolhida
 
