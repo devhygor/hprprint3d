@@ -698,6 +698,7 @@
     $("#c-profundidade").value = emUn(c.profundidade);
     $("#c-peso").value = c.peso ?? "";
     $("#c-material").value = c.material ?? "";
+    $("#c-prazo").value = c.prazoDias ?? "";
     $("#c-extras").innerHTML = "";
     (c.extras || []).forEach((x) => linhaExtra(x.nome, x.valor));
   }
@@ -706,6 +707,7 @@
     const c = {
       largura: lerMedida($("#c-largura")), altura: lerMedida($("#c-altura")), profundidade: lerMedida($("#c-profundidade")), peso: n("#c-peso"),
       material: $("#c-material").value.trim().slice(0, 40) || null,
+      prazoDias: window.HPR_FRETE.diasInteiros($("#c-prazo").value) || null,
       kit: lerKit().slice(0, 30),
       extras: $$("#c-extras .c-extra")
         .map((el) => ({ nome: el.querySelector(".c-extra-nome").value.trim().slice(0, 40), valor: el.querySelector(".c-extra-valor").value.trim().slice(0, 60) }))

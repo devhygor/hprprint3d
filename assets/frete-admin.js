@@ -56,7 +56,7 @@
   // ---------- Prazo de produção ----------
   let filaHoras = null; // horas que faltam imprimir; null = ainda não sei
   let erroFila = "";
-  const lerProducao = () => ({ horasDia: Math.min(24, Math.max(0, F.num($("#lp-horas").value) || 0)) || "", folgaDias: Math.min(60, Math.max(0, Math.floor(F.num($("#lp-folga").value) || 0))) });
+  const lerProducao = () => ({ modo: $("#lp-modo").value, diasFixos: F.diasInteiros($("#lp-dias").value) || "", horasDia: Math.min(24, Math.max(0, F.num($("#lp-horas").value) || 0)) || "", folgaDias: Math.min(60, Math.max(0, Math.floor(F.num($("#lp-folga").value) || 0))) });
   async function carregarFila() {
     filaHoras = null; erroFila = "";
     const { data, error } = await O.db.rpc("prazo_producao", { itens: [] });
@@ -65,8 +65,16 @@
     previaProducao();
   }
   function previaProducao() {
-    const { horasDia, folgaDias } = lerProducao();
-    const semTempo = estado.pecas.filter((p) => p.ativo && !(F.num(p.horas) > 0 || F.num(p.minutos) > 0));
+    const { modo, diasFixos, horasDia, folgaDias } = lerProducao();
+    $("#lp-fixo").hidden = modo !== "fixo";
+    $("#lp-fila").hidden = modo !== "fila";
+    const proprio = estado.pecas.filter((p) => p.ativo && p.caracteristicas?.prazoDias);
+    const notaProprio = proprio.length ? `<p class="dica">Com prazo próprio: ${proprio.slice(0, 5).map((p) => `${esc(p.nome)} (${F.textoPrazo(0, p.caracteristicas.prazoDias)})`).join(", ")}${proprio.length > 5 ? "…" : ""}</p>` : "";
+    if (modo === "fixo") {
+      $("#lp-previa").innerHTML = (diasFixos ? `<p class="dica">O cliente vê: <b>Produção: ${F.textoPrazo(0, diasFixos)}.</b></p>` : "") + notaProprio;
+      return;
+    }
+    const semTempo = estado.pecas.filter((p) => p.ativo && !p.caracteristicas?.prazoDias && !(F.num(p.horas) > 0 || F.num(p.minutos) > 0));
     const linhas = [];
     if (erroFila) linhas.push(`<p class="dica erro">${esc(erroFila)}</p>`);
     else if (filaHoras !== null) {
@@ -74,10 +82,9 @@
       linhas.push(`<p class="dica">Fila de agora: <b>${h} h</b> de impressão.${horasDia ? ` Uma peça de 3 h pedida hoje ficaria pronta ${F.textoPrazo(0, Math.max(1, Math.ceil((filaHoras + 3) / horasDia) + folgaDias)).replace(/^até/, "em até")}.` : ""}</p>`);
     }
     if (semTempo.length) linhas.push(`<p class="dica alerta">${semTempo.length === 1 ? "1 peça da vitrine está" : `${semTempo.length} peças da vitrine estão`} sem tempo de impressão, e o site não mostra prazo para ${semTempo.length === 1 ? "ela" : "elas"}: ${semTempo.slice(0, 5).map((p) => esc(p.nome)).join(", ")}${semTempo.length > 5 ? "…" : ""}</p>`);
-    $("#lp-previa").innerHTML = linhas.join("");
+    $("#lp-previa").innerHTML = linhas.join("") + notaProprio;
   }
-  $("#lp-horas").addEventListener("input", previaProducao);
-  $("#lp-folga").addEventListener("input", previaProducao);
+  for (const id of ["modo", "dias", "horas", "folga"]) $("#lp-" + id).addEventListener("input", previaProducao);
 
   function preencher() {
     carregarRemetente().catch(() => {});
@@ -110,6 +117,8 @@
     $("#lf-folga-cm").value = c.folgaCm;
     $("#lf-real").checked = !!c.real;
     $("#lf-teste").innerHTML = "";
+    $("#lp-modo").value = F.modoPrazo(estado.site);
+    $("#lp-dias").value = estado.site.producao?.diasFixos ?? "";
     $("#lp-horas").value = estado.site.producao?.horasDia ?? "";
     $("#lp-folga").value = estado.site.producao?.folgaDias ?? 1;
     previaProducao();

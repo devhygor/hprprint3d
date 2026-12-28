@@ -66,11 +66,27 @@
   };
 
   // ---------- Produção + entrega ----------
-  // Dias úteis para o pedido ficar pronto, contando a fila de hoje (função "prazo_producao" do banco).
-  // null = não dá para estimar: função desligada, banco fora do ar ou peça sem tempo de impressão cadastrado.
-  const prazos = new Map(); // guarda a resposta por 5 minutos
-  function diasProducao(sb, site, itens) {
-    if (!sb?.url || !(num(site?.producao?.horasDia) > 0) || !itens.length || itens.length > 30 || itens.some((i) => !i.id || i.medida)) return Promise.resolve(null);
+  // Dias úteis para o pedido ficar pronto. Peça com prazo próprio usa o dela; as outras seguem o que a oficina escolheu:
+  // "fixo" = o prazo da loja; "fila" = a conta do banco com a fila de hoje. Vale o maior prazo do carrinho.
+  // null = não dá para estimar: sem prazo definido, banco fora do ar ou (na fila) peça sem tempo de impressão.
+  const diasInteiros = (v) => { const n = Math.floor(num(v)); return n > 0 ? Math.min(365, n) : 0; };
+  // Quem salvou só as horas, antes de existir o prazo fixo, continua na conta pela fila
+  const modoPrazo = (site) => { const p = site?.producao || {}; return p.modo === "fixo" || p.modo === "fila" ? p.modo : num(p.horasDia) > 0 ? "fila" : "fixo"; };
+  async function diasProducao(sb, site, itens) { // itens: [{ id, qtd, medida?, prazo? }]
+    if (!itens.length || itens.some((i) => i.medida)) return null; // medida personalizada: prazo sob orçamento
+    const proprios = itens.map((i) => diasInteiros(i.prazo));
+    const resto = itens.filter((_, k) => !proprios[k]);
+    let dias = Math.max(...proprios);
+    if (resto.length) {
+      const d = modoPrazo(site) === "fixo" ? diasInteiros(site?.producao?.diasFixos) : await diasPelaFila(sb, site, resto);
+      if (!d) return null;
+      dias = Math.max(dias, d);
+    }
+    return dias;
+  }
+  const prazos = new Map(); // guarda a resposta do banco por 5 minutos
+  function diasPelaFila(sb, site, itens) {
+    if (!sb?.url || !(num(site?.producao?.horasDia) > 0) || itens.length > 30 || itens.some((i) => !i.id)) return Promise.resolve(null);
     const corpo = JSON.stringify({ itens: itens.map((i) => ({ id: i.id, qtd: i.qtd })) });
     const salvo = prazos.get(corpo);
     if (salvo && Date.now() - salvo.em < 300000) return salvo.resposta;
@@ -275,5 +291,5 @@
 
   const descreverOpcao = (o) => `${o.nome} – ${o.valor > 0 ? brl(o.valor) : "grátis"}${o.prazo ? `, ${o.prazo}` : ""}`;
 
-  raiz.HPR_FRETE = { REGIOES, PADRAO, config, buscarCep, simular, caixa, caixaVarios, medidasCaixa, pesoCobrado, pesoTransportadora, produtos, cotarReal, formatarCep, textoPrazo, diasProducao, prazoTotal, descreverOpcao, num };
+  raiz.HPR_FRETE = { REGIOES, PADRAO, config, buscarCep, simular, caixa, caixaVarios, medidasCaixa, pesoCobrado, pesoTransportadora, produtos, cotarReal, formatarCep, textoPrazo, diasProducao, diasInteiros, modoPrazo, prazoTotal, descreverOpcao, num };
 })(window);

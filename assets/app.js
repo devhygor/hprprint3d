@@ -157,7 +157,7 @@
     let r;
     try {
       r = await F.simular({ sb, site, cep: d, peca: p, quantidade: 1, lista: null });
-      r.producao = await F.diasProducao(sb, site, [{ id: p.id, qtd: 1 }]);
+      r.producao = await F.diasProducao(sb, site, comPrazo([{ id: p.id, qtd: 1 }]));
     } catch {
       if (vez === vezFretePeca) caixa.innerHTML = `<p class="frete-aviso">Não encontramos esse CEP. Confira os números.</p>`;
       return;
@@ -222,7 +222,7 @@
         </div>
       </div>`;
     pecaAberta = p;
-    F.diasProducao(sb, site, [{ id: p.id, qtd: 1 }]).then((dias) => {
+    F.diasProducao(sb, site, comPrazo([{ id: p.id, qtd: 1 }])).then((dias) => {
       const alvo = dialogo.querySelector("[data-prazo-peca]");
       if (pecaAberta !== p || !dias || !alvo) return;
       alvo.innerHTML = textoProducao(dias);
@@ -863,13 +863,14 @@
   // Com carrinho, o frete considera todas as peças numa caixa só
   const listaFrete = () => (carrinho.length ? carrinho.map((i) => ({ peca: H.pecaComMedida(pecaDe(i.id), i.medida), quantidade: i.qtd })) : null);
   function atualizarFreteDoCarrinho() { if (freteAtual?.fonte === "real") simularFrete(); }
-  // Prazo de produção do carrinho, contando a fila de impressão de agora
+  // Prazo de produção do carrinho: o que a oficina definiu (fixo, por peça ou pela fila de impressão)
+  const comPrazo = (itens) => itens.map((i) => ({ id: i.id, qtd: i.qtd, medida: i.medida, prazo: pecaDe(i.id)?.caracteristicas?.prazoDias }));
   let producao = null;
   let vezProducao = 0;
-  const textoProducao = (dias) => `<b>Produção: ${F.textoPrazo(0, dias)}.</b> Estimativa com a fila de hoje, contando a partir da aprovação do pedido.`;
+  const textoProducao = (dias) => `<b>Produção: ${F.textoPrazo(0, dias)}.</b> ${F.modoPrazo(site) === "fila" ? "Estimativa com a fila de hoje, contando a partir da" : "Conta a partir da"} aprovação do pedido.`;
   async function atualizarProducao() {
     const vez = (vezProducao += 1);
-    const dias = await F.diasProducao(sb, site, carrinho);
+    const dias = await F.diasProducao(sb, site, comPrazo(carrinho));
     if (vez !== vezProducao) return; // o carrinho mudou no meio do caminho
     producao = dias;
     for (const id of ["carrinho-prazo", "resumo-prazo"]) {
