@@ -21,11 +21,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/tokens.css?v=202612272304">
-  <link rel="stylesheet" href="assets/base.css?v=202612272304">
-  <link rel="stylesheet" href="assets/comum.css?v=202612272304">
-  <link rel="stylesheet" href="assets/vitrine.css?v=202612272304">
-  <script src="assets/movimento.js?v=202612272304"></script>
+  <link rel="stylesheet" href="assets/tokens.css?v=202612281327">
+  <link rel="stylesheet" href="assets/base.css?v=202612281327">
+  <link rel="stylesheet" href="assets/comum.css?v=202612281327">
+  <link rel="stylesheet" href="assets/vitrine.css?v=202612281327">
+  <script src="assets/movimento.js?v=202612281327"></script>
 </head>
 <body class="com-grao">
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
@@ -201,6 +201,7 @@
             <div class="pedido-carrinho" id="bloco-carrinho" hidden>
               <div class="pc-cabeca"><span>Seu carrinho</span><button type="button" class="botao-link-inline" id="editar-carrinho">Editar</button></div>
               <ul id="resumo-carrinho"></ul>
+              <p class="prazo-producao" id="resumo-prazo" hidden></p>
               <p class="resumo-aprovacao" id="resumo-aprovacao" hidden>Tem peça com medida personalizada: mandamos o orçamento para você aprovar antes de começar.</p>
               <small>Quer algo personalizado junto? Conte em “Detalhes” abaixo.</small>
             </div>
@@ -263,6 +264,7 @@
       <p class="carrinho-aviso" id="carrinho-aviso" role="note" hidden><b>Orçamento sob aprovação.</b> Peças com medida personalizada mudam o custo de produção, então a gente calcula o valor e o prazo e só começa depois que você aprovar.</p>
       <div id="carrinho-lista"></div>
       <p class="carrinho-total" id="carrinho-total"></p>
+      <p class="prazo-producao" id="carrinho-prazo" role="status" hidden></p>
       <div class="carrinho-acoes">
         <button type="button" class="botao botao-contorno" data-fechar-carrinho>Continuar vendo peças</button>
         <button type="button" class="botao botao-principal" id="carrinho-finalizar">Finalizar pedido</button>
@@ -289,12 +291,12 @@
     </div>
   </footer>
 
-  <script src="assets/supabase-config.js?v=202612272304"></script>
-  <script src="assets/metricas.js?v=202612272304" defer></script>
-  <script src="assets/email.js?v=202612272304"></script>
-  <script src="assets/frete.js?v=202612272304"></script>
-  <script src="assets/itens.js?v=202612272304"></script>
-  <script src="assets/chaveiro.js?v=202612272304"></script>
-  <script src="assets/app.js?v=202612272304"></script>
+  <script src="assets/supabase-config.js?v=202612281327"></script>
+  <script src="assets/metricas.js?v=202612281327" defer></script>
+  <script src="assets/email.js?v=202612281327"></script>
+  <script src="assets/frete.js?v=202612281327"></script>
+  <script src="assets/itens.js?v=202612281327"></script>
+  <script src="assets/chaveiro.js?v=202612281327"></script>
+  <script src="assets/app.js?v=202612281327"></script>
 </body>
 </html>

@@ -53,6 +53,32 @@
     $("#lf-add-caixa").focus();
   });
 
+  // ---------- Prazo de produção ----------
+  let filaHoras = null; // horas que faltam imprimir; null = ainda não sei
+  let erroFila = "";
+  const lerProducao = () => ({ horasDia: Math.min(24, Math.max(0, F.num($("#lp-horas").value) || 0)) || "", folgaDias: Math.min(60, Math.max(0, Math.floor(F.num($("#lp-folga").value) || 0))) });
+  async function carregarFila() {
+    filaHoras = null; erroFila = "";
+    const { data, error } = await O.db.rpc("prazo_producao", { itens: [] });
+    if (error) erroFila = /prazo_producao/.test(error.message) ? "O banco ainda não tem essa conta. Rode o docs/supabase.sql de novo no SQL Editor do Supabase." : `Não consegui ler a fila: ${erroLegivel(error)}.`;
+    else filaHoras = F.num(data?.horas_fila) || 0;
+    previaProducao();
+  }
+  function previaProducao() {
+    const { horasDia, folgaDias } = lerProducao();
+    const semTempo = estado.pecas.filter((p) => p.ativo && !(F.num(p.horas) > 0 || F.num(p.minutos) > 0));
+    const linhas = [];
+    if (erroFila) linhas.push(`<p class="dica erro">${esc(erroFila)}</p>`);
+    else if (filaHoras !== null) {
+      const h = filaHoras.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+      linhas.push(`<p class="dica">Fila de agora: <b>${h} h</b> de impressão.${horasDia ? ` Uma peça de 3 h pedida hoje ficaria pronta ${F.textoPrazo(0, Math.max(1, Math.ceil((filaHoras + 3) / horasDia) + folgaDias)).replace(/^até/, "em até")}.` : ""}</p>`);
+    }
+    if (semTempo.length) linhas.push(`<p class="dica alerta">${semTempo.length === 1 ? "1 peça da vitrine está" : `${semTempo.length} peças da vitrine estão`} sem tempo de impressão, e o site não mostra prazo para ${semTempo.length === 1 ? "ela" : "elas"}: ${semTempo.slice(0, 5).map((p) => esc(p.nome)).join(", ")}${semTempo.length > 5 ? "…" : ""}</p>`);
+    $("#lp-previa").innerHTML = linhas.join("");
+  }
+  $("#lp-horas").addEventListener("input", previaProducao);
+  $("#lp-folga").addEventListener("input", previaProducao);
+
   function preencher() {
     carregarRemetente().catch(() => {});
     const c = F.config(estado.site);
@@ -84,6 +110,10 @@
     $("#lf-folga-cm").value = c.folgaCm;
     $("#lf-real").checked = !!c.real;
     $("#lf-teste").innerHTML = "";
+    $("#lp-horas").value = estado.site.producao?.horasDia ?? "";
+    $("#lp-folga").value = estado.site.producao?.folgaDias ?? 1;
+    previaProducao();
+    carregarFila().catch(() => {});
     atualizarCaixas();
     montarSimulador();
   }
@@ -118,7 +148,7 @@
       [...$("#lf-caixas").children[incompleta].querySelectorAll('input[type="number"]')].find((i) => !(Number(i.value) > 0 && Number(i.value) <= 99))?.focus();
       return;
     }
-    estado.site = { ...estado.site, frete };
+    estado.site = { ...estado.site, frete, producao: lerProducao() };
     const rem = lerRemetente();
     rem.cpf = rem.cpf.replace(/\D/g, ""); rem.uf = rem.uf.toUpperCase();
     try {

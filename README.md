@@ -30,6 +30,13 @@ Site da loja [@hprprint3d](https://www.instagram.com/hprprint3d/), em https://hp
 - Os dados de lá ficam em `pedidos.externo` (taxas, custo de envio, link da venda). Ao ser postada, a venda entra no Financeiro com as taxas como gasto
 - `ml_anuncios` liga cada anúncio à peça e à cor. `ml_conta` guarda o acesso, e nem a equipe lê essa tabela pelo site
 
+## Como o prazo de produção é calculado
+
+- Dias úteis = (horas que faltam imprimir dos pedidos aprovados + horas do carrinho) ÷ horas de impressão por dia, arredondado para cima, + dias de folga
+- A conta fica no banco (`prazo_producao`, seção 12 de `docs/supabase.sql`): o visitante recebe só os dias
+- Liga ao preencher as horas por dia em Frete e caixas. Peça sem tempo de impressão, medida personalizada ou ideia livre não mostra prazo
+- Item da fila sem tempo cadastrado conta como a média do catálogo
+
 ## Como a caixa do frete é escolhida
 
 - Com caixas cadastradas (oficina, Frete e caixas): a menor em que todas as peças cabem, com até 1 cm de proteção de cada lado de cada peça. Para o frete vai a medida de fora (+1 cm)

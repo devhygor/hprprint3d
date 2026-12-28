@@ -157,6 +157,7 @@
     let r;
     try {
       r = await F.simular({ sb, site, cep: d, peca: p, quantidade: 1, lista: null });
+      r.producao = await F.diasProducao(sb, site, [{ id: p.id, qtd: 1 }]);
     } catch {
       if (vez === vezFretePeca) caixa.innerHTML = `<p class="frete-aviso">Não encontramos esse CEP. Confira os números.</p>`;
       return;
@@ -166,7 +167,7 @@
     const local = `${r.endereco.cidade}/${r.endereco.uf}`;
     caixa.innerHTML = r.opcoes.length
       ? `<p class="frete-endereco">${esc(local)}</p>
-        <ul class="df-opcoes">${r.opcoes.map((o) => `<li><span class="frete-nome">${esc(o.nome)}${o.prazo ? `<small>${esc(o.prazo)}</small>` : ""}</span><b class="frete-valor">${o.valor > 0 ? brl(o.valor) : "Grátis"}</b></li>`).join("")}</ul>
+        <ul class="df-opcoes">${r.opcoes.map((o) => `<li><span class="frete-nome">${esc(o.nome)}<small>${esc(F.prazoTotal(o, r.producao) || o.prazo)}</small></span><b class="frete-valor">${o.valor > 0 ? brl(o.valor) : "Grátis"}</b></li>`).join("")}</ul>
         <p class="frete-dica">${r.fonte === "real" ? "Valores dos Correios e transportadoras agora, para uma unidade." : "Valor estimado, para uma unidade."} No pedido o frete é somado para tudo junto.</p>`
       : `<p class="frete-endereco">${esc(local)}</p><p class="frete-aviso">Para esse endereço a gente calcula o frete junto com o orçamento, pelo WhatsApp.</p>`;
   }
@@ -210,6 +211,7 @@
             <button type="submit" class="botao botao-contorno">Calcular</button>
           </form>
           <div class="df-resultado" aria-live="polite"></div>
+          <p class="prazo-producao" data-prazo-peca hidden></p>
         </div>
         ${linhas.length ? `<h3>Características</h3>
           <dl class="detalhe-tabela">${linhas.map(([k, v, obs]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}${obs ? `<small>${esc(obs)}</small>` : ""}</dd></div>`).join("")}</dl>` : ""}
@@ -220,6 +222,12 @@
         </div>
       </div>`;
     pecaAberta = p;
+    F.diasProducao(sb, site, [{ id: p.id, qtd: 1 }]).then((dias) => {
+      const alvo = dialogo.querySelector("[data-prazo-peca]");
+      if (pecaAberta !== p || !dias || !alvo) return;
+      alvo.innerHTML = textoProducao(dias);
+      alvo.hidden = false;
+    });
     if (!dialogo.open) dialogo.showModal();
     dialogo.querySelector(".detalhe-conteudo").scrollTop = 0;
     prepararGaleria();
@@ -540,6 +548,7 @@
       document.getElementById("carrinho-total").innerHTML = "";
     }
     document.getElementById("carrinho-finalizar").hidden = vazio;
+    atualizarProducao();
     atualizarFreteDoCarrinho();
   }
 
@@ -854,6 +863,25 @@
   // Com carrinho, o frete considera todas as peças numa caixa só
   const listaFrete = () => (carrinho.length ? carrinho.map((i) => ({ peca: H.pecaComMedida(pecaDe(i.id), i.medida), quantidade: i.qtd })) : null);
   function atualizarFreteDoCarrinho() { if (freteAtual?.fonte === "real") simularFrete(); }
+  // Prazo de produção do carrinho, contando a fila de impressão de agora
+  let producao = null;
+  let vezProducao = 0;
+  const textoProducao = (dias) => `<b>Produção: ${F.textoPrazo(0, dias)}.</b> Estimativa com a fila de hoje, contando a partir da aprovação do pedido.`;
+  async function atualizarProducao() {
+    const vez = (vezProducao += 1);
+    const dias = await F.diasProducao(sb, site, carrinho);
+    if (vez !== vezProducao) return; // o carrinho mudou no meio do caminho
+    producao = dias;
+    for (const id of ["carrinho-prazo", "resumo-prazo"]) {
+      const el = document.getElementById(id);
+      el.hidden = !dias;
+      el.innerHTML = dias ? textoProducao(dias) : "";
+    }
+    caixaFrete.querySelectorAll("[data-prazo-opcao]").forEach((el) => {
+      const o = freteAtual?.opcoes.find((x) => x.id === el.dataset.prazoOpcao);
+      if (o) el.textContent = F.prazoTotal(o, producao) || o.prazo;
+    });
+  }
   // CEP já informado numa peça: entra sozinho no pedido
   function usarCepSalvo() {
     if (campoCep.value || !cepSalvo()) return;
@@ -907,7 +935,7 @@
       `<div class="frete-opcoes" role="radiogroup" aria-label="Formas de entrega">${r.opcoes.map((o) => `
         <label class="frete-opcao">
           <input type="radio" name="frete-opcao" value="${esc(o.id)}" ${o.id === freteEscolhido?.id ? "checked" : ""}>
-          <span class="frete-nome">${esc(o.nome)}${o.prazo ? `<small>${esc(o.prazo)}</small>` : ""}</span>
+          <span class="frete-nome">${esc(o.nome)}<small data-prazo-opcao="${esc(o.id)}">${esc(F.prazoTotal(o, producao) || o.prazo)}</small></span>
           <span class="frete-valor">${o.valor > 0 ? brl(o.valor) : "Grátis"}</span>
         </label>`).join("")}</div>` +
       `<p class="frete-dica">${r.fonte === "real" ? "Valores dos Correios e transportadoras agora." : "Valor estimado."} Confirmamos o frete junto com o orçamento.</p>`;
@@ -986,6 +1014,7 @@
       freteAtual && `*CEP:* ${freteAtual.endereco.cep}`,
       vaiPorEnvio() && `*Endereço:* ${v("endereco")}, ${v("numero")}${v("complemento") ? " – " + v("complemento") : ""}, ${v("bairro")} – ${freteAtual.endereco.cidade}/${freteAtual.endereco.uf}`,
       freteEscolhido && `*Entrega:* ${F.descreverOpcao(freteEscolhido)}${freteEscolhido.valor > 0 ? " (simulado no site)" : ""}`,
+      comCarrinho && producao && `*Prazo estimado no site:* produção ${F.textoPrazo(0, producao)}${freteEscolhido && F.prazoTotal(freteEscolhido, producao) ? `; ${F.prazoTotal(freteEscolhido, producao)}` : ""}`,
       v("prazo") && `*Para quando:* ${v("prazo")}`,
       v("detalhes") && `*Detalhes:* ${v("detalhes")}`,
       caminhos.length && `*Imagens de referência:* ${caminhos.length} enviada${caminhos.length > 1 ? "s" : ""} pelo site`,

@@ -272,6 +272,11 @@ a.peca-foto:focus-visible { outline: 2px solid var(--color-focus); outline-offse
 .frete-valor { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .frete-endereco-campos { display: flex; flex-direction: column; gap: var(--space-md); margin-top: var(--space-xs); padding-top: var(--space-md); border-top: var(--rule-hair) dashed var(--color-rule); }
 
+/* Prazo de produção (página da peça, carrinho e pedido) */
+.prazo-producao { margin: 0; font-weight: 400; font-size: var(--text-sm); line-height: 1.45; color: var(--color-ink-2); }
+.prazo-producao b { font-weight: 600; color: var(--color-ink); }
+.detalhe-frete .prazo-producao { margin-top: var(--space-sm); }
+
 /* Imagens de referência */
 .referencias { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 .ref-item, .ref-adicionar { position: relative; width: 88px; height: 88px; border-radius: var(--radius-input); }

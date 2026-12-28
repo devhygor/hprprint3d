@@ -65,6 +65,32 @@
     return d > 1 ? `até ${d} dias úteis` : "em 1 dia útil";
   };
 
+  // ---------- Produção + entrega ----------
+  // Dias úteis para o pedido ficar pronto, contando a fila de hoje (função "prazo_producao" do banco).
+  // null = não dá para estimar: função desligada, banco fora do ar ou peça sem tempo de impressão cadastrado.
+  const prazos = new Map(); // guarda a resposta por 5 minutos
+  function diasProducao(sb, site, itens) {
+    if (!sb?.url || !(num(site?.producao?.horasDia) > 0) || !itens.length || itens.length > 30 || itens.some((i) => !i.id || i.medida)) return Promise.resolve(null);
+    const corpo = JSON.stringify({ itens: itens.map((i) => ({ id: i.id, qtd: i.qtd })) });
+    const salvo = prazos.get(corpo);
+    if (salvo && Date.now() - salvo.em < 300000) return salvo.resposta;
+    const resposta = fetch(`${sb.url}/rest/v1/rpc/prazo_producao`, {
+      method: "POST", signal: AbortSignal.timeout?.(8000),
+      headers: { "Content-Type": "application/json", apikey: sb.chave }, body: corpo,
+    }).then((r) => { if (!r.ok) throw new Error("prazo " + r.status); return r.json(); })
+      .then((j) => (num(j?.dias) > 0 ? num(j.dias) : null))
+      .catch(() => { prazos.delete(corpo); return null; });
+    prazos.set(corpo, { em: Date.now(), resposta });
+    return resposta;
+  }
+  // Prazo total de uma forma de entrega. Sem prazo de entrega conhecido, fala só de quando fica pronto.
+  function prazoTotal(o, producao) {
+    if (!(producao > 0)) return "";
+    if (o.id === "retirada") return `pronto para retirar em ${textoPrazo(0, producao).replace(/^em /, "")}`;
+    const min = Math.max(0, num(o.dias?.[0]) || 0), max = Math.max(min, num(o.dias?.[1]) || 0);
+    return max > 0 ? `chega em ${textoPrazo(min ? producao + min : 0, producao + max)}, com a produção` : "";
+  }
+
   // Retirada e entrega local (só para quem está nos estados atendidos em mãos)
   function opcoesLocais(cfg, end) {
     const ops = [];
@@ -72,7 +98,7 @@
     if (!perto) return ops;
     if (cfg.retirada.ativo) ops.push({ id: "retirada", nome: cfg.retirada.texto || "Retirar com a gente", valor: 0, prazo: "combinamos pelo WhatsApp" });
     if (cfg.local.ativo && num(cfg.local.valor) >= 0 && cfg.local.valor !== "")
-      ops.push({ id: "local", nome: cfg.local.texto || "Entrega em mãos", valor: num(cfg.local.valor), prazo: cfg.local.prazo ? textoPrazo(0, cfg.local.prazo) : "combinamos pelo WhatsApp" });
+      ops.push({ id: "local", nome: cfg.local.texto || "Entrega em mãos", valor: num(cfg.local.valor), prazo: cfg.local.prazo ? textoPrazo(0, cfg.local.prazo) : "combinamos pelo WhatsApp", dias: [0, cfg.local.prazo] });
     return ops;
   }
 
@@ -81,7 +107,7 @@
     const reg = REGIOES.find((r) => r.ufs.includes(end.uf));
     const linha = reg && cfg.tabela.find((t) => t.id === reg.id);
     if (!linha || linha.valor === "" || !(num(linha.valor) >= 0)) return [];
-    return [{ id: "tabela-" + reg.id, nome: "Envio pelos Correios", valor: num(linha.valor), prazo: textoPrazo(0, linha.prazo), estimado: true }];
+    return [{ id: "tabela-" + reg.id, nome: "Envio pelos Correios", valor: num(linha.valor), prazo: textoPrazo(0, linha.prazo), dias: [0, linha.prazo], estimado: true }];
   }
 
   // ---------- Caixa do pedido (um volume só) ----------
@@ -229,7 +255,7 @@
       if (!r.ok || !Array.isArray(j.opcoes)) throw new Error(j.erro || "frete " + r.status);
       return j.opcoes.map((o) => ({
         id: "me-" + o.id, servico: o.id, empresa: o.empresa, nome: o.empresa && !o.nome.includes(o.empresa) ? `${o.nome} (${o.empresa})` : o.nome,
-        valor: num(o.valor), prazo: textoPrazo(o.prazoMin, o.prazoMax),
+        valor: num(o.valor), prazo: textoPrazo(o.prazoMin, o.prazoMax), dias: [o.prazoMin, o.prazoMax],
       }));
     } finally { clearTimeout(t); }
   }
@@ -249,5 +275,5 @@
 
   const descreverOpcao = (o) => `${o.nome} – ${o.valor > 0 ? brl(o.valor) : "grátis"}${o.prazo ? `, ${o.prazo}` : ""}`;
 
-  raiz.HPR_FRETE = { REGIOES, PADRAO, config, buscarCep, simular, caixa, caixaVarios, medidasCaixa, pesoCobrado, pesoTransportadora, produtos, cotarReal, formatarCep, textoPrazo, descreverOpcao, num };
+  raiz.HPR_FRETE = { REGIOES, PADRAO, config, buscarCep, simular, caixa, caixaVarios, medidasCaixa, pesoCobrado, pesoTransportadora, produtos, cotarReal, formatarCep, textoPrazo, diasProducao, prazoTotal, descreverOpcao, num };
 })(window);
